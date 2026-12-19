@@ -331,6 +331,23 @@ export function createPanelRouter(opts: {
     });
   });
 
+  // Project page: every work item Playback has a recording for, where it stands in the loop.
+  router.get("/project/:projectKey", async (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).json({ error: "Missing user context." });
+    const key = req.params.projectKey.replace(/[^A-Z0-9_]/gi, "").toUpperCase();
+    try {
+      const issues = await new JiraClient(creds).search(
+        `project = "${key}" AND issue.property[playback-index].verdict IS NOT EMPTY ORDER BY updated DESC`,
+        [LAST_RUN_PROPERTY, VERIFY_PROPERTY],
+        50,
+      );
+      return res.json(projectOverview(issues));
+    } catch (e) {
+      return res.status(200).json({ ...projectOverview([]), error: (e as Error).message.split("\n")[0] });
+    }
+  });
+
   router.get("/history/:issueKey", async (req, res) => {
     const creds = credsOf(req);
     if (!creds) return res.status(401).json({ error: "Missing user context." });
@@ -348,4 +365,70 @@ export function createPanelRouter(opts: {
   });
 
   return router;
+}
+
+export type OverviewRow = {
+  key: string;
+  summary: string;
+  stage: "reproduced" | "culprit" | "fix_failed" | "regressed" | "verified" | "not_reproduced" | "need_input";
+  verdict: string;
+  culprit?: string | undefined;
+  line?: string | undefined;
+  steps: number;
+  minimizedFrom?: number | undefined;
+  seconds: number;
+  at: string;
+  verify?: VerifyRecord | undefined;
+};
+
+export function projectOverview(issues: { key: string; summary: string; properties: Record<string, unknown> }[]) {
+  const rows: OverviewRow[] = [];
+  for (const i of issues) {
+    const run = (i.properties[LAST_RUN_PROPERTY] as StoredRun[] | undefined)?.[0];
+    if (!run) continue;
+    const verify = i.properties[VERIFY_PROPERTY] as VerifyRecord | undefined;
+    const fresh = verify && new Date(verify.at) > new Date(run.at) ? verify : undefined;
+    const stage: OverviewRow["stage"] =
+      fresh?.verdict === "fix_verified" || run.verdict === "verified"
+        ? "verified"
+        : fresh?.verdict === "regressed"
+          ? "regressed"
+          : fresh?.verdict === "fix_failed"
+            ? "fix_failed"
+            : run.verdict === "reproduced"
+              ? run.bisect
+                ? "culprit"
+                : "reproduced"
+              : run.verdict === "need_input"
+                ? "need_input"
+                : "not_reproduced";
+    const s0 = run.bisect?.suspects?.[0];
+    rows.push({
+      key: i.key,
+      summary: i.summary,
+      stage,
+      verdict: run.verdict,
+      culprit: run.bisect ? (run.bisect.pr ? `PR #${run.bisect.pr.id}` : run.bisect.sha.slice(0, 7)) : undefined,
+      line: s0 ? `${s0.file}:${s0.line}` : undefined,
+      steps: run.actions.length,
+      minimizedFrom: run.minimizedFrom,
+      seconds: run.seconds,
+      at: run.at,
+      verify: fresh,
+    });
+  }
+  const count = (st: OverviewRow["stage"]) => rows.filter((r) => r.stage === st).length;
+  return {
+    rows,
+    totals: {
+      recorded: rows.length,
+      open: count("reproduced") + count("culprit") + count("fix_failed") + count("regressed"),
+      culpritsFound: rows.filter((r) => r.culprit).length,
+      linesFound: rows.filter((r) => r.line).length,
+      verified: count("verified"),
+      regressionsCaught: rows.reduce((n, r) => n + (r.verify?.regressions.length ?? 0), 0),
+      // Rough: a person needs ~30 min to reproduce and ~45 min to find the culprit by hand.
+      hoursSaved: Math.round((rows.filter((r) => r.verdict === "reproduced").length * 30 + rows.filter((r) => r.culprit).length * 45) / 6) / 10,
+    },
+  };
 }

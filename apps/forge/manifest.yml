@@ -178,6 +178,14 @@ modules:
       render: native
       resolver:
         endpoint: panel-endpoint
+  jira:projectPage:
+    - key: playback-project
+      title: Playback
+      icon: resource:agent-resources;icons/playback.svg
+      resource: project
+      render: native
+      resolver:
+        endpoint: panel-endpoint
   # See: https://developer.atlassian.com/platform/forge/manifest-reference/endpoint
   endpoint:
     - key: rovo-run
@@ -257,3 +265,5 @@ resources:
     path: resources
   - key: panel
     path: src/frontend/index.tsx
+  - key: project
+    path: src/frontend/project.tsx

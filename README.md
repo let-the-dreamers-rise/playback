@@ -59,6 +59,7 @@ Playback closes that loop inside Jira, where the bug report already lives.
 | Rovo chat | `rovo:agent` + 4 actions | "Did the coupon bug come back?", "Does the fix on this preview work?" |
 | Coding agents | `rovo:mcp` (5 tools) | Claude Code, Cursor, Rovo Dev call Playback through Atlassian's MCP server |
 | Issue panel | `jira:issuePanel` (UI Kit) | Run Playback, watch it live, see Reproduced → Culprit → Fix → Ready for Done |
+| Project page | `jira:projectPage` (UI Kit) | Every recorded bug and its stage, culprits and lines found, fixes verified, regressions caught |
 | JQL | `jira:entityProperty` | `issue.property[playback-index].verdict = "reproduced"` |
 
 ## How it maps to the judging criteria
@@ -66,7 +67,7 @@ Playback closes that loop inside Jira, where the bug report already lives.
 - **Technological implementation.** A real browser agent behind Forge Remote with Forge Invocation
   Token checks; deterministic bisect and verify that replay recorded actions without the model;
   line-level fault localisation from V8 coverage diffs; delta-debugged minimal reproductions;
-  generated Playwright tests; ffmpeg video reels; SSRF guard; 72 tests. Not a prompt wrapper: the
+  generated Playwright tests; ffmpeg video reels; SSRF guard; 73 tests. Not a prompt wrapper: the
   model only plans the first reproduction, everything after is replay.
 - **Design.** Native UI Kit panel that tells the whole story on the ticket; comments in ADF with clear
   verdicts; a landing page and demo store built for people to try it themselves.

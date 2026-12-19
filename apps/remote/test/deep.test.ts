@@ -38,3 +38,18 @@ test("ddmin keeps only the steps the failure needs, assertions always kept", asy
   const r = await ddmin(steps, async (acts) => needs(acts));
   assert.deepEqual(r.actions.map((x) => (x.do === "click" ? x.name : x.do)), ["a", "b", "expectVisible"]);
 });
+
+import { projectOverview } from "../src/playback/panel.js";
+
+test("project overview puts each bug at its stage of the loop", () => {
+  const run = (verdict: string, extra = {}) => [{ at: "2026-12-19T10:00:00Z", mode: "reproduce", verdict, summary: "", url: "", seconds: 3, steps: [], actions: [{ do: "click", name: "x" }], attachments: [], test: "", ...extra }];
+  const o = projectOverview([
+    { key: "S-1", summary: "a", properties: { "playback-runs": run("reproduced", { bisect: { sha: "3ac1d72aa", message: "m", author: "j", probes: 5, suspects: [{ file: "/", line: 168, code: "", span: "", changed: false, score: 10 }] } }), "playback-verify": { at: "2026-12-19T11:00:00Z", previewUrl: "p", verdict: "regressed", regressions: ["S-2"], seconds: 9 } } },
+    { key: "S-2", summary: "b", properties: { "playback-runs": run("reproduced") } },
+    { key: "S-3", summary: "c", properties: { "playback-runs": run("verified") } },
+  ]);
+  assert.deepEqual(o.rows.map((r) => r.stage), ["regressed", "reproduced", "verified"]);
+  assert.equal(o.rows[0]?.line, "/:168");
+  assert.equal(o.totals.regressionsCaught, 1);
+  assert.equal(o.totals.open, 2);
+});
