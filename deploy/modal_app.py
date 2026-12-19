@@ -17,6 +17,7 @@ DEMO = {
     "PLAYBACK_BISECT_URL_TEMPLATE": f"{PUBLIC}/demo/?build={{short}}",
     "PLAYBACK_COMMITS_URL": f"{PUBLIC}/demo/commits.json",
     "OAUTH_PUBLIC_BASE_URL": PUBLIC,
+    "SCENARIO_DIRECTORY": "/app/apps/scenarios",
 }
 
 image = (
