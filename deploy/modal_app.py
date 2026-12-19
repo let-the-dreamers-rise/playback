@@ -1,8 +1,11 @@
 # Playback on Modal: one container runs the Forge Remote (Rovo agent over A2A, issue-panel API,
 # browser runner) and serves the landing page and the Harbor & Pine demo store.
 #   modal deploy deploy/modal_app.py      (run from the repository root)
-# Secrets: create a Modal secret "playback" with FORGE_APP_ID, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL
-# and optionally PLAYBACK_INSTALL_URL (the Forge install link, once the app is deployed).
+# Deploy-time settings (environment of the machine running `modal deploy`):
+#   FORGE_APP_ID          the id from `forge register` (a placeholder works for the public site alone)
+#   PLAYBACK_INSTALL_URL  the Forge install link, once the app is deployed
+#   PLAYBACK_LLM_SECRET   name of a Modal secret holding LLM_BASE_URL, LLM_API_KEY, LLM_MODEL
+import os
 import subprocess
 from pathlib import Path
 
@@ -45,7 +48,13 @@ app = modal.App("playback")
 
 @app.function(
     image=image,
-    secrets=[modal.Secret.from_name("playback")],
+    secrets=[
+        modal.Secret.from_dict({
+            "FORGE_APP_ID": os.environ.get("FORGE_APP_ID", "00000000-0000-0000-0000-000000000000"),
+            "PLAYBACK_INSTALL_URL": os.environ.get("PLAYBACK_INSTALL_URL", ""),
+        }),
+        *([modal.Secret.from_name(os.environ["PLAYBACK_LLM_SECRET"])] if os.environ.get("PLAYBACK_LLM_SECRET") else []),
+    ],
     cpu=2.0,
     memory=4096,
     timeout=3600,
@@ -56,4 +65,4 @@ app = modal.App("playback")
 @modal.concurrent(max_inputs=50)
 @modal.web_server(port=7860, startup_timeout=90)
 def web():
-    subprocess.Popen(["node", "apps/remote/dist/index.js"], cwd="/app", env={**__import__("os").environ, "PLAYBACK_APPS_DIR": "/app/apps/"})
+    subprocess.Popen(["node", "apps/remote/dist/index.js"], cwd="/app", env={**os.environ, "PLAYBACK_APPS_DIR": "/app/apps/"})

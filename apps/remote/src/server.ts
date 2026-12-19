@@ -468,7 +468,7 @@ export function createA2aServer({
   // bisect demo) and media. Static files only; nothing here touches Jira.
   const appsDir = process.env.PLAYBACK_APPS_DIR ?? fileURLToPath(new URL("../../", import.meta.url));
   app.get("/config.json", (_request, response) => {
-    response.json({ installUrl: process.env.PLAYBACK_INSTALL_URL ?? null });
+    response.json({ installUrl: process.env.PLAYBACK_INSTALL_URL || null });
   });
   app.use("/demo", express.static(join(appsDir, "demo-shop"), { extensions: ["html"] }));
   app.use("/media", express.static(join(appsDir, "site", "media"), { maxAge: "1d" }));
