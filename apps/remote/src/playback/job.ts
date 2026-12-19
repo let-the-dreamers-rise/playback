@@ -17,9 +17,14 @@ import {
   bisect,
   type BisectConfig,
   type BisectResult,
+  previewUrl,
 } from "./bisect.js";
 import type { Brief, LlmCall, Verdict } from "./planner.js";
 import { handoffDoc } from "./verify.js";
+import { localize, type Suspect } from "./localize.js";
+import { ddmin, pairCheck, replayCheck } from "./minimize.js";
+import { rebase } from "./replay.js";
+import { BrowserSession } from "./browser.js";
 import {
   describeAction,
   type PlaybackOutcome,
@@ -53,8 +58,10 @@ export type StoredRun = {
     message: string;
     author: string;
     pr?: { id: string; title: string; url: string } | undefined;
-    probes: number;
+    probes: number; suspects?: Suspect[] | undefined;
   };
+  // How many steps the first reproduction had before delta debugging cut it down.
+  minimizedFrom?: number | undefined;
   // The exact actions, so the run can be replayed later without the model (regression reel).
   actions: Action[];
   attachments: string[];
@@ -310,7 +317,10 @@ export async function runJob(input: JobInput): Promise<JobResult> {
     }
     await jira.comment(issue.key, commentDoc(outcome, names));
   }
-  let found: Extract<BisectResult, { kind: "found" }> | undefined;
+  let actions = outcome.run.stepResults.map((s) => s.action);
+  let testSource = outcome.run.testSource;
+  let minimizedFrom: number | undefined;
+  let found: (Extract<BisectResult, { kind: "found" }> & { suspects?: Suspect[] | undefined }) | undefined;
   if (
     input.bisect &&
     outcome.verdict === "reproduced" &&
@@ -319,7 +329,6 @@ export async function runJob(input: JobInput): Promise<JobResult> {
     input.onStatus?.(
       "Bisecting earlier builds to find the change that introduced this…",
     );
-    const actions = outcome.run.stepResults.map((s) => s.action);
     try {
       const commits = await input.bisect.source.commits();
       const r = await bisect({
@@ -338,6 +347,45 @@ export async function runJob(input: JobInput): Promise<JobResult> {
               ? await attachPullRequest(r.culprit, input.bisect.repo)
               : r.culprit,
         };
+        const goodUrl = rebase(targetUrl, previewUrl(input.bisect.urlTemplate, r.lastGood.sha));
+        const badUrl = rebase(targetUrl, previewUrl(input.bisect.urlTemplate, r.culprit.sha));
+        // Shrink the reproduction to the steps that matter: delta debugging against the
+        // failing/passing pair of builds bisect just found, replayed without the model.
+        const failing = [...outcome.run.stepResults].reverse().find((s) => !s.ok && s.action.do.startsWith("expect"));
+        if (failing && actions.filter((a) => !a.do.startsWith("expect")).length > 3 && !input.isCanceled?.()) {
+          input.onStatus?.(`Cutting the ${actions.length} recorded steps down to the ones that matter…`);
+          try {
+            const dir = mkdtempSync(join(tmpdir(), `playback-ddmin-${issue.key}-`));
+            const dd = await ddmin(actions, pairCheck(replayCheck(badUrl, dir, { step: JSON.stringify(failing.action) }), goodUrl, dir));
+            if (dd.actions.length < actions.length) {
+              minimizedFrom = actions.length;
+              actions = dd.actions;
+              const s = new BrowserSession(join(dir, "final"), { video: false });
+              await s.open(targetUrl);
+              for (const a of actions) await s.run(a.do === "goto" ? { ...a, url: rebase(a.url, targetUrl) } : a);
+              testSource = (await s.close(`${issue.key} (minimal reproduction)`)).testSource;
+              input.onStatus?.(`Minimal reproduction: ${actions.length} of ${minimizedFrom} steps (${dd.tests} replays).`);
+            }
+          } catch (e) {
+            input.onStatus?.(`Step minimisation skipped: ${(e as Error).message.split("\n")[0]}`);
+          }
+        }
+
+        // Localise inside the culprit: what ran only on the bad build during these exact steps.
+        input.onStatus?.("Comparing code coverage of the last good and first bad builds…");
+        try {
+          const loc = await localize({
+            goodUrl,
+            badUrl,
+            actions,
+            outDir: mkdtempSync(join(tmpdir(), `playback-localize-${issue.key}-`)),
+          });
+          found.suspects = loc.suspects.slice(0, 3);
+          const top = found.suspects[0];
+          if (top) input.onStatus?.(`Likely cause: ${top.file}:${top.line}  ${top.span.slice(0, 60)}`);
+        } catch (e) {
+          input.onStatus?.(`Localisation skipped: ${(e as Error).message.split("\n")[0]}`);
+        }
         if (jira) {
           await jira.comment(issue.key, bisectDoc(found));
           const c = found.culprit;
@@ -365,11 +413,11 @@ export async function runJob(input: JobInput): Promise<JobResult> {
     question: outcome.question,
     url: targetUrl,
     seconds: Math.round(outcome.run.durationMs / 1000),
-    steps: outcome.run.stepResults.map((s) => ({
-      text: describeAction(s.action),
-      ok: s.ok,
-    })),
-    actions: outcome.run.stepResults.map((s) => s.action),
+    steps: minimizedFrom
+      ? actions.map((a) => ({ text: describeAction(a), ok: !a.do.startsWith("expect") }))
+      : outcome.run.stepResults.map((s) => ({ text: describeAction(s.action), ok: s.ok })),
+    actions,
+    ...(minimizedFrom ? { minimizedFrom } : {}),
     ...(found
       ? {
           bisect: {
@@ -378,11 +426,12 @@ export async function runJob(input: JobInput): Promise<JobResult> {
             author: found.culprit.author,
             pr: found.culprit.pr,
             probes: found.probes.length,
+            ...(found.suspects?.length ? { suspects: found.suspects } : {}),
           },
         }
       : {}),
     attachments: names,
-    test: outcome.run.testSource,
+    test: testSource,
   };
   if (jira) {
     const previous =
@@ -415,7 +464,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
   };
 }
 
-export function bisectDoc(r: Extract<BisectResult, { kind: "found" }>) {
+export function bisectDoc(r: Extract<BisectResult, { kind: "found" }> & { suspects?: Suspect[] | undefined }) {
   const c = r.culprit;
   const head = c.pr
     ? `PR #${c.pr.id} "${c.pr.title}"`
@@ -431,6 +480,12 @@ export function bisectDoc(r: Extract<BisectResult, { kind: "found" }>) {
       ),
     ),
     ...(c.pr?.url ? [adf.p(adf.link("Open the pull request", c.pr.url))] : []),
+    ...(r.suspects?.length
+      ? [
+          adf.p(adf.text("Likely cause (code that ran only on the bad build during these steps):", "strong")),
+          adf.code(r.suspects.map((x) => `${x.file}:${x.line}${x.changed ? "  (changed in this commit)" : ""}\n  ${x.code}`).join("\n"), "javascript"),
+        ]
+      : []),
     adf.bullets(
       r.probes.map((p) => [
         adf.text(

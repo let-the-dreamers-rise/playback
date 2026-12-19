@@ -302,7 +302,7 @@ footer a:hover{color:var(--bone)}
         <span class="line"><span><em>Playback</em></span></span>
         <span class="line"><span>proves it.</span></span>
       </h1>
-      <p class="lede fade-in">Assign a bug to Playback. It reproduces it in a real browser, names the pull request that caused it, briefs whoever fixes it, then replays the bug and every old bug on the fix's preview. The ticket only closes when the video says so.</p>
+      <p class="lede fade-in">Assign a bug to Playback. It reproduces it in a real browser, names the pull request and the line that caused it, briefs whoever fixes it, then replays the bug and every old bug on the fix's preview. The ticket only closes when the video says so.</p>
       <div class="cta-row fade-in">
         <a class="btn btn-tape" href="#install">Install for Jira <span class="arr">→</span></a>
         <a class="btn btn-ghost" href="/demo/">Break the demo store</a>
@@ -316,7 +316,7 @@ footer a:hover{color:var(--bone)}
         <div class="title">Coupon SAVE10 makes the whole order nearly free</div>
         <div class="steps">
           <div class="step red" id="s1"><span class="dot"></span>Reproduced in Chromium<span class="tag">4 steps · 3.1s</span></div>
-          <div class="step amber" id="s2"><span class="dot"></span>Culprit: PR #482<span class="tag">5 builds tested</span></div>
+          <div class="step amber" id="s2"><span class="dot"></span>Culprit: PR #482, line 168<span class="tag">5 builds tested</span></div>
           <div class="step green" id="s3"><span class="dot"></span>Fix checked on preview<span class="tag">+6 old bugs replayed</span></div>
           <div class="step green" id="s4"><span class="dot"></span>Ready for Done<span class="tag">video attached</span></div>
         </div>
@@ -386,9 +386,9 @@ footer a:hover{color:var(--bone)}
       </div>
       <div class="ls" data-step="1">
         <span class="k"><b style="background:var(--amber)">2</b>BISECT</span>
-        <h3>It names the pull request that caused it.</h3>
-        <p>Playback replays the recorded steps on per-commit preview builds and binary-searches your history. No model in the loop, so the answer is deterministic.</p>
-        <ul><li>Culprit commit, author and PR linked on the ticket</li><li>12 commits searched in 5 browser runs</li><li>Builds that won't load are skipped, not blamed</li></ul>
+        <h3>It names the pull request, and the line.</h3>
+        <p>Playback replays the recorded steps on per-commit preview builds and binary-searches your history. Then it goes inside the culprit and points at the expression that broke. No model in the loop, so the answer is deterministic.</p>
+        <ul><li>Culprit commit, author and PR linked on the ticket</li><li>Then compares V8 code coverage of the last good and first bad build during the exact failing steps: the code that ran only on the bad build is the bug</li><li>Delta debugging cuts the reproduction to the steps that matter</li></ul>
       </div>
       <div class="ls" data-step="2">
         <span class="k"><b style="background:var(--blue)">3</b>HAND OFF</span>
@@ -421,7 +421,10 @@ footer a:hover{color:var(--bone)}
       </div>
       <div class="screen" data-screen="1">
         <div class="chrome">playback · SHOP-1 · bisect<span class="pill" style="background:rgba(255,194,75,.15);color:var(--amber)">SEARCHING</span></div>
-        <div class="inner"><div class="commits" id="commits"></div></div>
+        <div class="inner"><div class="commits" id="commits"></div><div class="code" id="suspect" style="opacity:0;transition:opacity .6s var(--ease);margin-top:14px"><span class="c">// ran only on the bad build during the failing steps</span>
+<span class="f">index.html:168</span>
+const discount = fixed(<span class="s">"coupon"</span>) ? subtotal * couponPct / 100
+                                <span class="r">: subtotal * couponPct / 10;  // ← here</span></div></div>
       </div>
       <div class="screen" data-screen="2">
         <div class="chrome">jira · SHOP-1 · comment from Playback</div>
@@ -486,7 +489,7 @@ footer a:hover{color:var(--bone)}
 <section>
   <div class="wrap nums">
     <div class="num reveal"><div class="v" data-count="3.1">0<small>s</small></div><p>to reproduce the demo coupon bug in Chromium</p></div>
-    <div class="num reveal d1"><div class="v" data-count="5">0<small>runs</small></div><p>to find the culprit among 12 commits</p></div>
+    <div class="num reveal d1"><div class="v" data-count="1">0<small>line</small></div><p>pointed at inside the culprit PR, from 12 commits in 5 runs</p></div>
     <div class="num reveal d2"><div class="v" data-count="10">0<small>s</small></div><p>to check a fix PR against every recorded bug</p></div>
     <div class="num reveal d3"><div class="v" data-count="0">0<small>LLM calls</small></div><p>during bisect and verify: replays are deterministic</p></div>
   </div>
@@ -502,6 +505,7 @@ footer a:hover{color:var(--bone)}
         <tr><td>Starts from a reported bug</td><td class="us y">Yes</td><td class="n">Explores the app</td><td class="n">Manual</td><td class="y">Yes</td></tr>
         <tr><td>Reproduces it in a real browser</td><td class="us y">Video + test</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td></tr>
         <tr><td>Names the PR that caused it</td><td class="us y">Bisect</td><td class="n">No</td><td class="n">No</td><td class="n">No</td></tr>
+        <tr><td>Points at the line that broke</td><td class="us y">Coverage diff</td><td class="n">No</td><td class="n">No</td><td class="n">Guesses</td></tr>
         <tr><td>Proves the fix on the PR preview</td><td class="us y">Yes</td><td class="n">No</td><td class="n">No</td><td class="n">Unit tests only</td></tr>
         <tr><td>Catches old bugs coming back</td><td class="us y">Every recorded bug</td><td class="n">No</td><td class="n">If someone wrote the case</td><td class="n">No</td></tr>
       </tbody>
@@ -595,13 +599,13 @@ cbox.innerHTML = COMMITS.map(([s, m]) => `<div class="cm" data-sha="${s}"><span 
 let bisecting = false;
 async function bisectAnim() {
   if (bisecting) return; bisecting = true;
-  const rows = $$(".cm", cbox); rows.forEach((r) => (r.className = "cm", r.querySelector(".res").textContent = ""));
+  const rows = $$(".cm", cbox); rows.forEach((r) => (r.className = "cm", r.querySelector(".res").textContent = "")); $("#suspect").style.opacity = 0;
   const bad = 2; let lo = 0, hi = rows.length - 1; // 0 newest(bad) .. 11 oldest(good)
   const mark = (i, ok) => { rows[i].classList.add(ok ? "good" : "bad"); rows[i].querySelector(".res").textContent = ok ? "✓ works" : "✕ bug"; };
   mark(0, false); await sleep(500); mark(11, true); await sleep(500);
   lo = 0; hi = 11;
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; rows[mid].classList.add("probe"); await sleep(650); rows[mid].classList.remove("probe"); const ok = mid > bad; mark(mid, ok); if (ok) hi = mid; else lo = mid; await sleep(250); }
-  rows[lo].classList.add("culprit"); rows[lo].querySelector(".res").textContent = "culprit";
+  rows[lo].classList.add("culprit"); rows[lo].querySelector(".res").textContent = "culprit"; $("#suspect").style.opacity = 1;
   $('[data-screen="1"] .pill').textContent = "FOUND IN 5 RUNS"; $('[data-screen="1"] .pill').style.cssText = "background:rgba(255,90,78,.15);color:var(--red)";
   await sleep(4000); bisecting = false;
 }

@@ -34,6 +34,13 @@ Playback closes that loop inside Jira, where the bug report already lives.
    name the culprit commit and PR (Bitbucket Cloud or a commit list). No model in this loop, so it is
    deterministic. Builds that fail to load count as "skip", never as "bad". The PR is linked on the
    work item.
+   **Then it goes to the line.** Playback replays the same steps on the last good and first bad
+   builds with V8 block coverage on and diffs what ran: code that executed only on the bad build
+   during the failing steps is the bug (differential spectrum-based fault localisation; when the two
+   builds ship different source, changed lines that ran rank first). On the demo store it points at
+   `index.html:168  : subtotal * couponPct / 10` in about 2.5 s. It also cuts the reproduction to the
+   steps that matter with Zeller's delta debugging (ddmin), where every candidate must still fail on
+   the bad build *and* pass on the good one.
 3. **Hand off.** Posts a fix brief: failing steps, the culprit diff to read first, and the test that
    defines "done". The same tools are exposed through Rovo MCP, so a coding agent can ask
    "which PR broke SHOP-1?" and "add the Playback test to my e2e folder".
@@ -58,7 +65,8 @@ Playback closes that loop inside Jira, where the bug report already lives.
 
 - **Technological implementation.** A real browser agent behind Forge Remote with Forge Invocation
   Token checks; deterministic bisect and verify that replay recorded actions without the model;
-  generated Playwright tests; ffmpeg video reels; SSRF guard; 68 tests. Not a prompt wrapper: the
+  line-level fault localisation from V8 coverage diffs; delta-debugged minimal reproductions;
+  generated Playwright tests; ffmpeg video reels; SSRF guard; 72 tests. Not a prompt wrapper: the
   model only plans the first reproduction, everything after is replay.
 - **Design.** Native UI Kit panel that tells the whole story on the ticket; comments in ADF with clear
   verdicts; a landing page and demo store built for people to try it themselves.

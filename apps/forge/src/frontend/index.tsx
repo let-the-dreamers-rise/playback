@@ -28,7 +28,15 @@ type StoredRun = {
   url: string;
   seconds: number;
   steps: { text: string; ok: boolean }[];
-  bisect?: { sha: string; message: string; author: string; pr?: { id: string; title: string; url: string }; probes: number };
+  bisect?: {
+    sha: string;
+    message: string;
+    author: string;
+    pr?: { id: string; title: string; url: string };
+    probes: number;
+    suspects?: { file: string; line: number; code: string; span: string; changed: boolean }[];
+  };
+  minimizedFrom?: number;
   attachments: string[];
   test: string;
 };
@@ -77,6 +85,18 @@ function RunCard({ run, latest }: { run: StoredRun; latest: boolean }) {
             {run.bisect.pr?.title ?? run.bisect.message.split("\n")[0]} · {run.bisect.author} · found in {run.bisect.probes} test runs
           </Text>
           {run.bisect.pr?.url ? <Link href={run.bisect.pr.url}>Open the pull request</Link> : null}
+          {run.bisect.suspects?.length ? (
+            <Stack space="space.050">
+              <Text>
+                <Strong>Look here first:</Strong> code that ran only on the bad build during these steps
+              </Text>
+              <CodeBlock
+                language="javascript"
+                showLineNumbers={false}
+                text={run.bisect.suspects.map((x) => `${x.file}:${x.line}\n  ${x.code}`).join("\n")}
+              />
+            </Stack>
+          ) : null}
         </SectionMessage>
       ) : null}
       {run.question ? (
@@ -86,6 +106,11 @@ function RunCard({ run, latest }: { run: StoredRun; latest: boolean }) {
       ) : null}
       {latest ? (
         <Stack space="space.050">
+          {run.minimizedFrom ? (
+            <Text size="small">
+              Cut from {run.minimizedFrom} to {run.steps.length} steps by delta debugging.
+            </Text>
+          ) : null}
           {run.steps.map((s, i) => (
             <Text key={String(i)} size="small">
               {s.ok ? "✓" : "✗"} {i + 1}. {s.text}

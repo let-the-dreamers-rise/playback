@@ -39,6 +39,12 @@ export type Action =
     }
   | { do: "expectNoConsoleErrors"; why?: string | undefined };
 
+export type ScriptCoverage = {
+  url: string;
+  source?: string | undefined;
+  functions: { functionName: string; isBlockCoverage: boolean; ranges: { startOffset: number; endOffset: number; count: number }[] }[];
+};
+
 export type StepResult = {
   index: number;
   action: Action;
@@ -102,9 +108,13 @@ export class BrowserSession {
   readonly results: StepResult[] = [];
   readonly test: string[] = [];
   private started = Date.now();
-  constructor(readonly outDir: string) {
+  constructor(
+    readonly outDir: string,
+    readonly opts: { coverage?: boolean | undefined; video?: boolean | undefined } = {},
+  ) {
     mkdirSync(outDir, { recursive: true });
   }
+  coverage: ScriptCoverage[] = [];
 
   async open(url: string) {
     this.browser = await chromium.launch(
@@ -114,9 +124,11 @@ export class BrowserSession {
     );
     const ctx = await this.browser.newContext({
       viewport: { width: 1280, height: 800 },
-      recordVideo: { dir: this.outDir, size: { width: 1280, height: 800 } },
+      ...(this.opts.video === false ? {} : { recordVideo: { dir: this.outDir, size: { width: 1280, height: 800 } } }),
     });
     this.page = await ctx.newPage();
+    // V8 block coverage: which exact code ranges this run executed (used to localise a bug).
+    if (this.opts.coverage) await this.page.coverage.startJSCoverage({ resetOnNavigation: false });
     this.page.on("pageerror", (e) =>
       this.consoleErrors.push(String(e.message)),
     );
@@ -212,6 +224,7 @@ export class BrowserSession {
 
   async close(title: string): Promise<RunResult> {
     const snap = this.page ? await snapshot(this.page) : "";
+    if (this.opts.coverage && this.page) this.coverage = (await this.page.coverage.stopJSCoverage().catch(() => [])) as ScriptCoverage[];
     const video = this.page?.video();
     await this.page?.context().close();
     await this.browser?.close();

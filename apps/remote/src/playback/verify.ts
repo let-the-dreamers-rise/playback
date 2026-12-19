@@ -289,6 +289,12 @@ export function handoffDoc(issueKey: string, run: StoredRun): Adf {
             : [adf.text(`${b.sha.slice(0, 7)} ${b.message.split("\n")[0]}`)]),
           adf.text(` by ${b.author}. Start by reading that diff.`),
         ),
+        ...(b.suspects?.length
+          ? [
+              adf.p(adf.text("Look here first ", "strong"), adf.text("(ran only on the bad build during these steps):")),
+              adf.code(b.suspects.map((x) => `${x.file}:${x.line}\n  ${x.code}`).join("\n"), "javascript"),
+            ]
+          : []),
       ]
     : [];
   return adf.doc(
@@ -301,7 +307,7 @@ export function handoffDoc(issueKey: string, run: StoredRun): Adf {
         ),
       ),
     ),
-    adf.p(adf.text("Steps that fail today:", "strong")),
+    adf.p(adf.text(run.minimizedFrom ? `Steps that fail today (cut from ${run.minimizedFrom} to ${run.actions.length} by delta debugging):` : "Steps that fail today:", "strong")),
     adf.bullets(run.actions.map((a) => [adf.text(describeAction(a))])),
     ...culprit,
     adf.p(
