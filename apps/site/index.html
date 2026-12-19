@@ -589,7 +589,7 @@ const lo = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isInterse
 ls.forEach((x) => lo.observe(x));
 shots[0].classList.add("show"); ls[0].classList.add("active");
 
-const COMMITS = [["5ce3f90","Footer copy"],["4bd2e81","Cart drawer focus ring"],["3ac1d72","Coupons: support percentage codes (PR #482)"],["29b0c63","Bump checkout deps"],["18a9f57","Shipping threshold refactor"],["0782e4b","Empty-cart checkout guard"],["f61c2d8","Remove line items"],["e5a7b30","Cart badge counts lines"],["d4419f2","Search box"],["c03e8a1","Email validation"],["b72d044","Product grid"],["a1f3c9e","Initial store"]];
+const COMMITS = [["5ce3f90", "Footer links"], ["4bd2e81", "Bump dependencies"], ["3ac1d72", "Coupons: support percentage codes (PR #482)"], ["29b0c63", "Copy tweaks on hero"], ["18a9f57", "Free shipping threshold from config"], ["0782e4b", "Checkout button"], ["f61c2d8", "Refactor cart line rendering"], ["e5a7b30", "Cart badge in header"], ["d4419f2", "Search box for products"], ["c03e8a1", "Newsletter signup form"], ["b72d044", "Add product grid and cart"], ["a1f3c9e", "Initial storefront"]];
 const cbox = $("#commits");
 cbox.innerHTML = COMMITS.map(([s, m]) => `<div class="cm" data-sha="${s}"><span class="d"></span><span class="sha">${s}</span><span>${m}</span><span class="res"></span></div>`).join("");
 let bisecting = false;

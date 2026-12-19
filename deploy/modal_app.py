@@ -9,10 +9,20 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent.parent
+# Modal's public URL for this function: https://<workspace>--playback-web.modal.run
+PUBLIC = "https://let-the-dreamers-rise--playback-web.modal.run"
+DEMO = {
+    "PLAYBACK_DEFAULT_URL": f"{PUBLIC}/demo/",
+    # Per-commit builds of the demo store, for the bisect demo.
+    "PLAYBACK_BISECT_URL_TEMPLATE": f"{PUBLIC}/demo/?build={{short}}",
+    "PLAYBACK_COMMITS_URL": f"{PUBLIC}/demo/commits.json",
+    "OAUTH_PUBLIC_BASE_URL": PUBLIC,
+}
 
 image = (
     modal.Image.from_registry("mcr.microsoft.com/playwright:v1.63.0-noble", add_python="3.12")
     .apt_install("ffmpeg")
+    .env(DEMO)
     .env({"NODE_ENV": "production", "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright", "PORT": "7860"})
     .add_local_file(ROOT / "package.json", "/app/package.json", copy=True)
     .add_local_file(ROOT / "package-lock.json", "/app/package-lock.json", copy=True)
