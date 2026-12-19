@@ -1,118 +1,107 @@
-# Rovo Agent Connector reference implementation
+# Playback: the agent says it's fixed, Playback proves it
 
-A minimal, runnable reference implementation of the Forge
-[`rovo:agentConnector`](https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent-connector/)
-module for Jira.
-It registers a remote agent,
-forwards Jira's A2A 1.0 JSON-RPC requests
-to an independently hosted service,
-and validates Forge Invocation Tokens (FITs) at that service.
+**Playback is a QA agent for Jira, built on Atlassian Forge and Rovo.** Assign it a bug and it
+reproduces the bug in a real browser, names the pull request that caused it, briefs whoever fixes it
+(a person, Claude Agent for Jira, Rovo Dev, or Claude Code through MCP), and then proves the fix on
+the PR's preview by replaying the bug *and every other bug it has ever recorded* before the work item
+can move to Done.
 
-The included **Agent Simulator** is deliberately scenario-driven.
-It lets you exercise
-task completion,
-streaming progress,
-input and authentication pauses,
-artifacts,
-cancellation,
-and Markdown without building an AI agent first.
+Built for **Atlassian Codegeist 2026** (Apps for Software Teams; Best Rovo Agent; Best use of Rovo MCP).
 
-## Is this for you?
+| | |
+|---|---|
+| Landing page and demo store | https://let-the-dreamers-rise--playback-web.modal.run |
+| Demo store with 7 real bugs | https://let-the-dreamers-rise--playback-web.modal.run/demo/ |
 
-Use this repository when you want to:
+## Why
 
-- try a Jira remote agent connector end to end;
-- understand the boundary between Jira, Forge, and an A2A remote; or
-- adapt a small, tested starting point for your own remote agent.
+Teams now hand bugs to coding agents. The agent's patch passes the unit tests and the ticket closes.
+But research on SWE-bench finds that 29.6% of "plausible" agent patches behave differently from the
+developers' real fix, and 7.8% of patches marked correct fail the developers' own tests
+(Wang et al., *Are "Solved Issues" in SWE-bench Really Solved Correctly?*, ICSE 2026). That work, and
+the work on agent-written reproduction tests, stops at the backend. The customer saw the bug in a
+browser; nothing checks the fix there.
 
-If you are new to Forge and deciding between
-a Rovo agent with actions (`rovo:agent`)
-and a remote agent (`rovo:agentConnector`),
-read [Rovo Agents vs Remote Agent Connectors][agent-vs-connector] first.
-In short,
-choose this connector when your agent runs on your own infrastructure
-and its work can outlast a single Forge invocation.
+Playback closes that loop inside Jira, where the bug report already lives.
 
-[agent-vs-connector]: docs/explanation/rovo-agent-vs-agent-connector.md
+## What it does
 
-[Watch the video](https://www.loom.com/share/857e42d8bb0149adbecde2555f308d86)
+1. **Reproduce.** Reads the work item (description, acceptance criteria, comments, linked pages), opens
+   the app in Chromium, works through it step by step and asserts what *should* happen. It attaches a
+   video and screenshots and generates a Playwright test that fails until the bug is fixed. If it
+   needs a URL it asks instead of guessing.
+2. **Bisect.** Replays the recorded steps on per-commit preview builds and binary-searches history to
+   name the culprit commit and PR (Bitbucket Cloud or a commit list). No model in this loop, so it is
+   deterministic. Builds that fail to load count as "skip", never as "bad". The PR is linked on the
+   work item.
+3. **Hand off.** Posts a fix brief: failing steps, the culprit diff to read first, and the test that
+   defines "done". The same tools are exposed through Rovo MCP, so a coding agent can ask
+   "which PR broke SHOP-1?" and "add the Playback test to my e2e folder".
+4. **Verify.** Given the fix PR's preview URL, replays the recorded bug there, then every other bug
+   Playback has recorded in the project. A bug only counts as *brought back* if it passes on main today
+   and fails on the preview. Three verdicts: **Fix verified**, **Fix failed**, **Regressed (names the
+   bug)**, each with a video.
+5. **Release check.** Replays every recorded bug against a release build and attaches one "release
+   reel" video with a scorecard.
 
-It is a reference implementation,
-not a production agent platform.
-The sample uses a Cloudflare Quick Tunnel for local development
-and an in-memory task store,
-so task continuity across
-a remote restart,
-tunnel loss,
-redeployment,
-or reinstallation is not provided.
+## Where it lives in Jira
 
-## Try it in Jira
+| Surface | Module | What you do |
+|---|---|---|
+| Assign or @mention | `rovo:agentConnector` (A2A 1.0, streaming) | Assign a bug to Playback; it streams progress and comments the verdict |
+| Rovo chat | `rovo:agent` + 5 actions | "Did the coupon bug come back?", "Does the fix on this preview work?" |
+| Coding agents | `rovo:mcp` (5 tools) | Claude Code, Cursor, Rovo Dev call Playback through Atlassian's MCP server |
+| Issue panel | `jira:issuePanel` (UI Kit) | Run Playback, watch it live, see Reproduced → Culprit → Fix → Ready for Done |
+| JQL | `jira:entityProperty` | `issue.property[playback-index].verdict = "reproduced"` |
 
-You will need:
+## How it maps to the judging criteria
 
-- Node.js 24 (see [`.nvmrc`](.nvmrc))
-- npm 11.17.0 or compatible
-- the [Forge CLI](https://go.atlassian.com/) with a completed `forge login`
-- [`cloudflared`](https://try.cloudflare.com/)
-- [`secretspec`](https://secretspec.dev/)
-- [`yq`](https://mikefarah.gitbook.io/yq)
-- and a Jira Cloud site on which you can install Forge apps.
+- **Technological implementation.** A real browser agent behind Forge Remote with Forge Invocation
+  Token checks; deterministic bisect and verify that replay recorded actions without the model;
+  generated Playwright tests; ffmpeg video reels; SSRF guard; 68 tests. Not a prompt wrapper: the
+  model only plans the first reproduction, everything after is replay.
+- **Design.** Native UI Kit panel that tells the whole story on the ticket; comments in ADF with clear
+  verdicts; a landing page and demo store built for people to try it themselves.
+- **Potential impact.** Every team that hands bugs to coding agents needs proof the fix works where the
+  customer saw the bug. Playback turns "cannot reproduce", "who broke it" and "didn't we fix this?"
+  into a video on the ticket.
+- **Innovation.** AI test explorers look for new bugs. Playback starts from the bug a customer
+  reported, finds the PR that caused it, and verifies the agent's fix on the PR preview against every
+  bug the project has ever had.
+- **Presentation.** See the demo video on the Devpost page.
+
+## Try it
+
+1. Open the [demo store](https://let-the-dreamers-rise--playback-web.modal.run/demo/). It has 7 real
+   bugs. `?release=next` loads a build with all of them fixed, `?fix=coupon` fixes one,
+   `?break=shipping` puts one back (a careless fix PR), `?build=<sha>` loads the store as it was at a
+   commit (for bisect).
+2. Install Playback on your Jira site (link on the landing page), create a bug that points at the demo
+   store, and assign it to Playback.
+
+## Run it yourself
 
 ```bash
-npm install
-npm run tools:check
-npm run build
-npm test
+npm ci
+npm run --workspace=apps/remote build
+SCENARIO_DIRECTORY=apps/scenarios FORGE_APP_ID=<your app id> \
+LLM_BASE_URL=https://api.mistral.ai/v1 LLM_API_KEY=... LLM_MODEL=mistral-medium-latest \
+node apps/remote/dist/index.js
 ```
 
-Then follow [Run the Sample End-to-End](docs/tutorials/run-the-sample-end-to-end.md).
-It registers this clone as a Forge app,
-starts the local remote,
-opens a Quick Tunnel,
-deploys the app,
-and installs it in Jira.
+- Hosting: `modal deploy deploy/modal_app.py` (one container: agent, panel API, browser runner,
+  landing page, demo store). A `Dockerfile` is included for any container host.
+- Forge app: `apps/forge` (`forge register`, `forge variables set REMOTE_BASE_URL <url>`,
+  `forge deploy`, `forge install`).
+- Seed a Jira project with the demo bugs: `scripts/seed-jira.mjs`.
+- Tests: `npm test --workspace=apps/remote`.
 
-For the complete contributor loop,
-configuration reference,
-and troubleshooting,
-see [DEVELOPMENT.md](DEVELOPMENT.md).
+## Trust
 
-## How it works
+Playback acts as the user who asked (Forge user token), opens only allowed hosts, refuses private
+network and metadata addresses, never stores page content beyond the evidence it attaches, and uses no
+Forge LLM calls.
 
-```text
-Jira
-  │ A2A 1.0 JSON-RPC
-  ▼
-Forge app (`rovo:agentConnector`)
-  │ Forge remote endpoint + FIT
-  ▼
-Remote A2A service
-  │
-  ▼
-Scenario runner or your agent runtime
-```
-
-The Forge manifest selects Jira and the A2A 1.0 JSON-RPC endpoint.
-The remote service validates the FIT
-before it dispatches an A2A request.
-The bundled simulator then selects a YAML scenario from the incoming task context.
-
-## Documentation
-
-- **Develop the reference implementation:** [DEVELOPMENT.md](DEVELOPMENT.md)
-- **Start here:** [Run the Sample End-to-End](docs/tutorials/run-the-sample-end-to-end.md)
-- **Use the simulator:** [Edit a Simulation Scenario](docs/tutorials/edit-a-simulation-scenario.md)
-  and [scenario format reference](apps/scenarios/README.md)
-- **Choose a module:** [Rovo Agents vs Remote Agent Connectors](docs/explanation/rovo-agent-vs-agent-connector.md)
-- **Understand the architecture:** [How a Jira Remote Agent Connector Works](docs/explanation/rovo-agent-connector.md)
-- **Choose task delivery:** [Polling vs Streaming](docs/explanation/polling-vs-streaming.md)
-- **Troubleshoot FIT validation:** [Diagnose a FIT Auth Failure](docs/how-to-guides/diagnose-fit-auth-failures.md)
-- **Run live streaming checks:** [Jira streaming lifecycle smoke suite](docs/how-to-guides/run-jira-streaming-lifecycle-smoke-suite.md)
-- **Look up behavior:** [A2A compatibility](docs/reference/jira-remote-agent-a2a-compatibility.md)
-  and [Markdown in agent messages](docs/reference/markdown-in-agent-messages.md)
-
-## Contributing and license
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-This project is licensed under the [Apache License 2.0](LICENSE).
+Built on Atlassian Labs' [explore-forge-remote-agent](https://github.com/atlassian-labs/explore-forge-remote-agent)
+reference implementation (Apache-2.0); its original README is in
+[docs/REFERENCE-IMPLEMENTATION.md](docs/REFERENCE-IMPLEMENTATION.md).
