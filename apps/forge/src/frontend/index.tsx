@@ -172,11 +172,13 @@ function App() {
   const [verifying, setVerifying] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [notice, setNotice] = useState<string | undefined>();
+  const [demoUrl, setDemoUrl] = useState<string | undefined>();
 
   const loadHistory = useCallback(async () => {
     if (!issueKey) return;
     try {
-      const h = await call<{ runs: StoredRun[]; verify?: VerifyRecord; verifying?: boolean; activeRunId?: string }>(`/history/${issueKey}`);
+      const h = await call<{ runs: StoredRun[]; verify?: VerifyRecord; verifying?: boolean; activeRunId?: string; demoUrl?: string }>(`/history/${issueKey}`);
+      setDemoUrl(h.demoUrl);
       setHistory(h.runs);
       setVerify(h.verify);
       setVerifying(Boolean(h.verifying));
@@ -224,12 +226,12 @@ function App() {
 
   const repro = history.find((r) => r.verdict === "reproduced");
 
-  const start = async () => {
+  const start = async (override?: string) => {
     setError(undefined);
     try {
       const { id } = await call<{ id: string }>("/runs", "POST", {
         issueKey,
-        url: url || undefined,
+        url: override || url || undefined,
         mode: mode === "auto" ? undefined : mode,
       });
       setLive({ id, state: "running", status: ["Starting a browser…"], elapsed: 0 });
@@ -301,7 +303,7 @@ function App() {
                 onChange={(o: { value: "auto" | "reproduce" | "verify" }) => setMode(o.value)}
               />
             </Box>
-            <Button appearance="primary" onClick={start} isDisabled={!issueKey}>
+            <Button appearance="primary" onClick={() => start()} isDisabled={!issueKey}>
               Run Playback
             </Button>
           </Inline>
@@ -316,7 +318,20 @@ function App() {
           ))}
         </Stack>
       ) : running ? null : (
-        <Text size="small">No runs yet. You can also assign this work item to Playback in Rovo.</Text>
+        <SectionMessage appearance="discovery" title="Try Playback in a minute">
+          <Text>
+            Paste your app's URL above and press Run Playback, or leave it empty to use a link from this work item. Playback works on
+            any public web app. You can also assign this work item to Playback in Rovo.
+          </Text>
+          {demoUrl ? (
+            <Inline space="space.100" alignBlock="center">
+              <Button onClick={() => start(demoUrl)} isDisabled={!issueKey}>
+                Run on the Harbor &amp; Pine demo store
+              </Button>
+              <Text size="small">It has 7 real bugs, and per-commit builds so bisect can find the line.</Text>
+            </Inline>
+          ) : null}
+        </SectionMessage>
       )}
     </Stack>
   );
