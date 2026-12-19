@@ -1,0 +1,144 @@
+[
+ {
+  "sha": "a1f3c9e000000000000000000000000000000000",
+  "message": "Initial storefront",
+  "author": "Maya Chen",
+  "date": "2026-12-01T10:00:00Z",
+  "bugs": []
+ },
+ {
+  "sha": "b72d044000000000000000000000000000000000",
+  "message": "Add product grid and cart",
+  "author": "Maya Chen",
+  "date": "2026-12-01T10:00:00Z",
+  "bugs": []
+ },
+ {
+  "sha": "c03e8a1000000000000000000000000000000000",
+  "message": "Newsletter signup form",
+  "author": "Leo Park",
+  "date": "2026-12-01T10:00:00Z",
+  "bugs": [
+   "email"
+  ]
+ },
+ {
+  "sha": "d4419f2000000000000000000000000000000000",
+  "message": "Search box for products",
+  "author": "Leo Park",
+  "date": "2026-12-01T10:00:00Z",
+  "bugs": [
+   "email",
+   "search"
+  ]
+ },
+ {
+  "sha": "e5a7b30000000000000000000000000000000000",
+  "message": "Cart badge in header",
+  "author": "Priya Rao",
+  "date": "2026-12-02T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count"
+  ]
+ },
+ {
+  "sha": "f61c2d8000000000000000000000000000000000",
+  "message": "Refactor cart line rendering",
+  "author": "Sam Ortiz",
+  "date": "2026-12-02T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove"
+  ]
+ },
+ {
+  "sha": "0782e4b000000000000000000000000000000000",
+  "message": "Checkout button",
+  "author": "Priya Rao",
+  "date": "2026-12-02T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove",
+   "checkout"
+  ]
+ },
+ {
+  "sha": "18a9f57000000000000000000000000000000000",
+  "message": "Free shipping threshold from config",
+  "author": "Sam Ortiz",
+  "date": "2026-12-02T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove",
+   "checkout",
+   "shipping"
+  ]
+ },
+ {
+  "sha": "29b0c63000000000000000000000000000000000",
+  "message": "Copy tweaks on hero",
+  "author": "Maya Chen",
+  "date": "2026-12-03T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove",
+   "checkout",
+   "shipping"
+  ]
+ },
+ {
+  "sha": "3ac1d72000000000000000000000000000000000",
+  "message": "Coupons: support percentage codes (PR #482)",
+  "author": "Jordan Lee",
+  "date": "2026-12-03T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove",
+   "checkout",
+   "shipping",
+   "coupon"
+  ]
+ },
+ {
+  "sha": "4bd2e81000000000000000000000000000000000",
+  "message": "Bump dependencies",
+  "author": "Leo Park",
+  "date": "2026-12-03T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove",
+   "checkout",
+   "shipping",
+   "coupon"
+  ]
+ },
+ {
+  "sha": "5ce3f90000000000000000000000000000000000",
+  "message": "Footer links",
+  "author": "Priya Rao",
+  "date": "2026-12-03T10:00:00Z",
+  "bugs": [
+   "email",
+   "search",
+   "count",
+   "remove",
+   "checkout",
+   "shipping",
+   "coupon"
+  ]
+ }
+]

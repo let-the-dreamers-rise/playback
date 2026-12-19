@@ -1,0 +1,10 @@
+# Demonstrates a pre-acceptance inability to perform a Jira read.
+id: jira-rejected
+match:
+  contains:
+    - "jira callback rejected"
+steps:
+  - event: jira-callback
+    action: read
+    result: rejected
+    message: "**The Jira read was rejected before task acceptance.**"

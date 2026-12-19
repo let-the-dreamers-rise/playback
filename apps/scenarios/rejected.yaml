@@ -1,0 +1,11 @@
+# Demonstrates a request that cannot start normally: streaming
+# begins with an immediate terminal state instead of `working`.
+id: rejected
+match:
+  contains:
+    - "reject now"
+steps:
+  - event: status-update
+    state: rejected
+    message: "**This request cannot be accepted.**"
+    final: true

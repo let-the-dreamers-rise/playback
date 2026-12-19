@@ -1,0 +1,351 @@
+// Routes the Jira issue panel calls through Forge `invokeRemote`. They sit behind the same
+// Forge Invocation Token check as the agent, and act as the user who clicked.
+import { randomUUID } from "node:crypto";
+import express, { type Router } from "express";
+import { jiraCallbackCredentials } from "../scenario-runner.js";
+import { JiraClient } from "./jira.js";
+import { bisectConfigFromEnv } from "./bisect.js";
+import {
+  type JobResult,
+  LAST_RUN_PROPERTY,
+  runJob,
+  type StoredRun,
+} from "./job.js";
+import type { LlmCall } from "./planner.js";
+import { runReleaseCheck } from "./release.js";
+import { urlAllowed } from "./run.js";
+import { VERIFY_PROPERTY, type VerifyRecord, verifyFix } from "./verify.js";
+
+type LiveRun = {
+  id: string;
+  issueKey: string;
+  invoker: string;
+  state: "running" | "done" | "need_url" | "failed";
+  status: string[];
+  result?: StoredRun | undefined;
+  question?: string | undefined;
+  error?: string | undefined;
+  startedAt: number;
+};
+
+const MAX_LIVE = 200;
+
+export function createPanelRouter(opts: {
+  llm: LlmCall;
+  allowedHosts: string[];
+  defaultTargetUrl?: string | undefined;
+}): Router {
+  const router = express.Router();
+  const runs = new Map<string, LiveRun>();
+  const active = new Map<string, string>(); // issueKey -> run id, one run per issue at a time
+
+  const credsOf = (req: express.Request) =>
+    jiraCallbackCredentials({
+      context: {
+        user: {
+          forgeRemoteContext: (
+            req as unknown as { forgeRemoteContext?: unknown | undefined }
+          ).forgeRemoteContext,
+        },
+      },
+    } as never);
+
+  router.use(express.json({ limit: "32kb" }));
+
+  type Start = {
+    issueKey?: string | undefined;
+    url?: string | undefined;
+    mode?: string | undefined;
+  };
+  const start = (
+    creds: NonNullable<ReturnType<typeof credsOf>>,
+    body: Start,
+  ): {
+    status: number;
+    id?: string | undefined;
+    error?: string | undefined;
+    alreadyRunning?: boolean | undefined;
+  } => {
+    const issueKey = body.issueKey?.trim().toUpperCase();
+    const mode =
+      body.mode === "reproduce" || body.mode === "verify"
+        ? body.mode
+        : undefined;
+    const url = body.url;
+    if (!issueKey || !/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey))
+      return { status: 400, error: "Unknown work item." };
+    const running = active.get(issueKey);
+    if (running) return { status: 202, id: running, alreadyRunning: true };
+    const run: LiveRun = {
+      id: randomUUID(),
+      issueKey,
+      invoker: creds.invokerId,
+      state: "running",
+      status: ["Starting a browser…"],
+      startedAt: Date.now(),
+    };
+    runs.set(run.id, run);
+    active.set(issueKey, run.id);
+    if (runs.size > MAX_LIVE) runs.delete(runs.keys().next().value as string);
+
+    runJob({
+      creds,
+      llm: opts.llm,
+      allowedHosts: opts.allowedHosts,
+      defaultTargetUrl: opts.defaultTargetUrl,
+      issueKey,
+      bisect: bisectConfigFromEnv(),
+      urlOverride: url?.trim() || undefined,
+      modeOverride: mode,
+      onStatus: (text) => run.status.push(text),
+    })
+      .then((r: JobResult) => {
+        if (r.kind === "need_url") {
+          run.state = "need_url";
+          run.question = r.question;
+        } else {
+          run.state = "done";
+          run.result = r.stored;
+        }
+      })
+      .catch((e: Error) => {
+        run.state = "failed";
+        run.error = e.message.split("\n")[0];
+      })
+      .finally(() => active.delete(issueKey));
+    return { status: 202, id: run.id };
+  };
+
+  router.post("/runs", (req, res) => {
+    const creds = credsOf(req);
+    if (!creds)
+      return res
+        .status(401)
+        .json({
+          error: "Missing user context. Reload the issue and try again.",
+        });
+    const { status, ...body } = start(creds, (req.body ?? {}) as Start);
+    return res.status(status).json(body);
+  });
+
+  // Rovo actions (Forge Remote endpoints). Jira adds context.jira.issueKey when the user is on
+  // a work item, so "run Playback on this" works without naming the key.
+  type ActionBody = Start & {
+    context?: { jira?: { issueKey?: string | number | undefined } };
+  };
+  const issueFrom = (b: ActionBody) =>
+    b.issueKey ??
+    (typeof b.context?.jira?.issueKey === "string"
+      ? b.context.jira.issueKey
+      : undefined);
+
+  router.post("/actions/run", (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).send("Missing user context.");
+    const body = (req.body ?? {}) as ActionBody;
+    const r = start(creds, { ...body, issueKey: issueFrom(body) });
+    if (r.error) return res.status(200).send(r.error);
+    return res
+      .status(200)
+      .send(
+        r.alreadyRunning
+          ? "Playback is already running on this work item. The result will appear as a comment and in the Playback panel."
+          : "Playback started. It usually takes under a minute. The verdict, recording and test will appear as a comment on the work item and in its Playback panel.",
+      );
+  });
+
+  router.post("/actions/release-check", (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).send("Missing user context.");
+    const body = (req.body ?? {}) as ActionBody & {
+      releaseUrl?: string | undefined;
+    };
+    const releaseKey = issueFrom(body);
+    if (!releaseKey || !body.releaseUrl)
+      return res
+        .status(200)
+        .send(
+          "I need the release work item and the URL of the release to test.",
+        );
+    if (!urlAllowed(body.releaseUrl, opts.allowedHosts))
+      return res
+        .status(200)
+        .send("That URL is outside the hosts Playback may open.");
+    void runReleaseCheck({
+      creds,
+      releaseKey,
+      releaseUrl: body.releaseUrl,
+    }).catch(() => undefined);
+    return res
+      .status(200)
+      .send(
+        `Release check started on ${releaseKey}. Playback is replaying every recorded bug; the reel and scorecard will appear on the work item.`,
+      );
+  });
+
+  // Verify a fix PR: replay the recorded bug and every other recorded bug on the PR preview.
+  const verifying = new Set<string>();
+  const startVerify = (
+    creds: NonNullable<ReturnType<typeof credsOf>>,
+    body: ActionBody & {
+      previewUrl?: string | undefined;
+      baselineUrl?: string | undefined;
+    },
+  ): string => {
+    const key = issueFrom(body)?.trim().toUpperCase();
+    if (!key || !body.previewUrl)
+      return "I need the work item and the URL of the PR preview to check.";
+    if (!urlAllowed(body.previewUrl, opts.allowedHosts))
+      return "That preview URL is outside the hosts Playback may open.";
+    if (body.baselineUrl && !urlAllowed(body.baselineUrl, opts.allowedHosts))
+      return "That main-branch URL is outside the hosts Playback may open.";
+    if (verifying.has(key))
+      return `Playback is already checking a fix for ${key}.`;
+    verifying.add(key);
+    void verifyFix({
+      creds,
+      issueKey: key,
+      previewUrl: body.previewUrl,
+      baselineUrl: body.baselineUrl,
+    })
+      .catch(async (e) => {
+        await new JiraClient(creds)
+          .comment(key, {
+            type: "doc",
+            version: 1,
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: `Playback could not check the fix: ${(e as Error).message}`,
+                  },
+                ],
+              },
+            ],
+          })
+          .catch(() => {});
+      })
+      .finally(() => verifying.delete(key));
+    return `Checking the fix for ${key} on ${new URL(body.previewUrl).host}. Playback replays the recorded bug, then every other recorded bug, and posts the verdict and video on the work item.`;
+  };
+
+  router.post("/actions/verify-fix", (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).send("Missing user context.");
+    return res
+      .status(200)
+      .send(
+        startVerify(
+          creds,
+          (req.body ?? {}) as ActionBody & { previewUrl?: string | undefined },
+        ),
+      );
+  });
+
+  router.post("/verify", (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).json({ error: "Missing user context." });
+    const message = startVerify(
+      creds,
+      (req.body ?? {}) as ActionBody & { previewUrl?: string | undefined },
+    );
+    return res.json({
+      message,
+      running: verifying.has(
+        String(((req.body ?? {}) as ActionBody).issueKey ?? "").toUpperCase(),
+      ),
+    });
+  });
+
+  router.post("/actions/test", async (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).send("Missing user context.");
+    const key = issueFrom((req.body ?? {}) as ActionBody);
+    if (!key)
+      return res
+        .status(200)
+        .send("Which work item? Give me its key, like SHOP-12.");
+    const latest = (
+      (await new JiraClient(creds).getProperty<StoredRun[]>(
+        key,
+        LAST_RUN_PROPERTY,
+      )) ?? []
+    ).find((r) => r.test);
+    if (!latest)
+      return res
+        .status(200)
+        .send(`Playback has no test for ${key} yet. Run Playback on it first.`);
+    return res.status(200).json({
+      file: `e2e/playback/${key.toLowerCase()}.spec.ts`,
+      verdict: latest.verdict,
+      note:
+        latest.verdict === "reproduced"
+          ? "This test fails until the bug is fixed."
+          : "This test passes on the build Playback checked.",
+      source: latest.test,
+    });
+  });
+
+  router.post("/actions/results", async (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).send("Missing user context.");
+    const key = issueFrom((req.body ?? {}) as ActionBody);
+    if (!key)
+      return res
+        .status(200)
+        .send("Which work item? Give me its key, like SHOP-12.");
+    const history =
+      (await new JiraClient(creds).getProperty<StoredRun[]>(
+        key,
+        LAST_RUN_PROPERTY,
+      )) ?? [];
+    if (!history.length)
+      return res.status(200).send(`Playback has not run on ${key} yet.`);
+    return res
+      .status(200)
+      .json(
+        history.map((r) => ({
+          at: r.at,
+          mode: r.mode,
+          verdict: r.verdict,
+          summary: r.summary,
+          question: r.question,
+          url: r.url,
+          seconds: r.seconds,
+          steps: r.steps,
+        })),
+      );
+  });
+
+  router.get("/runs/:id", (req, res) => {
+    const creds = credsOf(req);
+    const run = runs.get(req.params.id);
+    if (!creds || !run || run.invoker !== creds.invokerId)
+      return res.status(404).json({ error: "Run not found." });
+    const { invoker: _hidden, ...visible } = run;
+    return res.json({
+      ...visible,
+      elapsed: Math.round((Date.now() - run.startedAt) / 1000),
+    });
+  });
+
+  router.get("/history/:issueKey", async (req, res) => {
+    const creds = credsOf(req);
+    if (!creds) return res.status(401).json({ error: "Missing user context." });
+    const jira = new JiraClient(creds);
+    const [history, verify] = await Promise.all([
+      jira.getProperty<StoredRun[]>(req.params.issueKey, LAST_RUN_PROPERTY),
+      jira.getProperty<VerifyRecord>(req.params.issueKey, VERIFY_PROPERTY),
+    ]);
+    return res.json({
+      runs: history ?? [],
+      verify,
+      verifying: verifying.has(req.params.issueKey),
+      activeRunId: active.get(req.params.issueKey),
+    });
+  });
+
+  return router;
+}

@@ -1,0 +1,40 @@
+{
+  "name": "explore-rovo-agent-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "a sample app that defines a rovo agent connector powering integration to remote AI agents",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/forge",
+    "apps/remote"
+  ],
+  "scripts": {
+    "build": "npm run --workspaces --if-present build",
+    "check": "npm run --workspaces --if-present check",
+    "clean": "rm -rf ./node_modules && rm package-lock.json && npm run --workspaces --if-present clean",
+    "forge:deploy": "npm run --workspace=rovo-agent-connector forge:deploy",
+    "forge:deploy:approve-system-user-change": "npm run --workspace=rovo-agent-connector forge:deploy:approve-system-user-change",
+    "forge:install": "npm run --workspace=rovo-agent-connector forge:install",
+    "forge:uninstall": "npm run --workspace=rovo-agent-connector forge:uninstall",
+    "forge:upgrade": "npm run --workspace=rovo-agent-connector forge:upgrade",
+    "format": "npm run --workspaces --if-present format",
+    "format:scripts": "shfmt -w scripts/*.sh test/*.sh",
+    "lint": "npm run --workspaces --if-present lint",
+    "lint:scripts": "shellcheck scripts/*.sh test/*.sh",
+    "remote:dev": "npm run --workspace=rovo-agent-connector-remote-backend dev",
+    "remote:start": "bash scripts/env-var.sh 'npm run --workspace=rovo-agent-connector-remote-backend start'",
+    "session:start": "bash scripts/session.sh",
+    "session:start:approve-system-user-change": "bash scripts/session.sh --approve-system-user-change",
+    "test": "npm run --workspaces --if-present test",
+    "test:scripts": "bash test/manifest.test.sh && bash test/tunnel.test.sh && bash test/register.test.sh && bash test/session.test.sh && bash test/session.test.sh --approve-system-user-change && bash test/jira-streaming-lifecycle-smoke.test.sh && bash test/jira-streaming-compatibility.test.sh",
+    "tools:check": "bash scripts/tools-check.sh",
+    "tunnel:start": "bash scripts/tunnel.sh",
+    "typecheck": "npm run --workspaces --if-present typecheck"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.2",
+    "@types/node": "24",
+    "typescript": "^5.9"
+  },
+  "packageManager": "npm@11.17.0"
+}

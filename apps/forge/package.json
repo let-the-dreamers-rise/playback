@@ -1,0 +1,27 @@
+{
+  "name": "rovo-agent-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "the minimum Forge App for Rovo Agent Connector has no code",
+  "license": "Apache-2.0",
+  "scripts": {
+    "check": "npm run lint",
+    "forge:deploy": "bash ../../scripts/env-var.sh 'forge deploy --approve MAJOR_VERSION_RULE --environment \"$FORGE_ENVIRONMENT\"'",
+    "forge:deploy:approve-system-user-change": "bash ../../scripts/env-var.sh 'forge deploy --environment \"$FORGE_ENVIRONMENT\" --approve SYSTEM_USER_CHANGE_RULE'",
+    "forge:install": "bash ../../scripts/env-var.sh 'forge install --site \"$FORGE_SITE\" --product \"$FORGE_PRODUCT\" --environment \"$FORGE_ENVIRONMENT\" --non-interactive'",
+    "forge:uninstall": "bash ../../scripts/env-var.sh 'forge uninstall --site \"$FORGE_SITE\" --product \"$FORGE_PRODUCT\" --environment \"$FORGE_ENVIRONMENT\"'",
+    "forge:upgrade": "bash ../../scripts/env-var.sh 'forge install --upgrade --site \"$FORGE_SITE\" --product \"$FORGE_PRODUCT\" --environment \"$FORGE_ENVIRONMENT\" --non-interactive'",
+    "lint": "bash ../../scripts/env-var.sh 'forge lint'"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/react": "^12.6.0",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.32",
+    "typescript": "^7.0.2"
+  }
+}

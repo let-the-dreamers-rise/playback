@@ -1,0 +1,12 @@
+# Demonstrates a request that cannot start normally: the target
+# repository no longer exists, so access can never be granted and the task
+# is refused before execution begins.
+id: access-unavailable
+match:
+  contains:
+    - "legacy reports"
+steps:
+  - event: status-update
+    state: rejected
+    message: "**This request cannot be accepted: the target repository no longer exists and no recoverable access path is available.**"
+    final: true

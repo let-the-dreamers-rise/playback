@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor & Pine · Demo store for Playback</title>
+<meta name="description" content="A small demo store with known bugs, used to show Playback reproducing and verifying Jira work items.">
+<style>
+:root{--ink:#1d2433;--muted:#5d6779;--line:#e4e7ee;--bg:#f7f6f2;--card:#fff;--brand:#1f5f4a;--brand-ink:#fff;--accent:#c8553d;--ok:#1f7a4d;--err:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--brand)}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.bar{max-width:1080px;margin:0 auto;padding:14px 20px;display:flex;gap:16px;align-items:center}
+.logo{font-weight:700;font-size:18px;letter-spacing:.2px;color:var(--brand);text-decoration:none;margin-right:auto}
+.logo span{color:var(--accent)}
+.release{font-size:12px;padding:2px 8px;border-radius:999px;background:#eef2ef;color:var(--muted)}
+.release.next{background:#e7f3ec;color:var(--ok)}
+.cartlink{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+.cartlink b{display:inline-block;min-width:20px;text-align:center;background:var(--brand);color:#fff;border-radius:999px;padding:0 6px;margin-left:6px}
+main{max-width:1080px;margin:0 auto;padding:24px 20px 64px;display:grid;grid-template-columns:1fr 340px;gap:28px}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+h1{font-size:26px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px}
+.search{display:flex;gap:8px;margin-bottom:18px}
+input,select{font:inherit;padding:9px 11px;border:1px solid #cfd4dd;border-radius:8px;background:#fff;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.search input{flex:1}
+button.primary{background:var(--brand);color:var(--brand-ink);border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;padding:4px 6px;border-radius:6px}
+button.ghost:hover{color:var(--err);background:#fbeceb}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.swatch{height:120px;display:grid;place-items:center;font-size:44px}
+.card .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card h3{margin:0;font-size:16px}
+.price{font-weight:600}
+.card button{margin-top:auto}
+.empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:12px;grid-column:1/-1}
+aside{display:flex;flex-direction:column;gap:20px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h2{font-size:17px;margin:0 0 10px}
+.lines{list-style:none;margin:0 0 12px;padding:0}
+.lines li{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lines input{width:56px;padding:5px 6px}
+.row{display:flex;justify-content:space-between;margin:4px 0}
+.row.total{font-size:18px;font-weight:700;border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.coupon{display:flex;gap:8px;margin:10px 0 4px}
+.coupon input{flex:1;min-width:0}
+.msg{min-height:20px;font-size:13px;margin:2px 0 0}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--err)}
+.checkout{width:100%;margin-top:12px}
+form.signup{display:flex;flex-direction:column;gap:8px}
+footer{max-width:1080px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="logo" href="./">Harbor <span>&amp;</span> Pine</a>
+    <span id="release" class="release" title="Which build is running">release: current</span>
+    <button class="cartlink" id="cartButton" aria-label="Cart items"><span>Cart</span><b id="count">0</b></button>
+  </div>
+</header>
+
+<main>
+  <section aria-labelledby="shopTitle">
+    <h1 id="shopTitle">Goods for slow mornings</h1>
+    <p class="sub">Small-batch homeware. Free shipping on orders of $50 or more.</p>
+    <form class="search" role="search" id="searchForm">
+      <label for="search" class="visually-hidden" style="position:absolute;left:-9999px">Search products</label>
+      <input id="search" type="search" placeholder="Search products" aria-label="Search products">
+      <button class="primary" type="submit">Search</button>
+    </form>
+    <div class="grid" id="products" aria-live="polite"></div>
+  </section>
+
+  <aside>
+    <section class="panel" aria-labelledby="cartTitle">
+      <h2 id="cartTitle">Your cart</h2>
+      <ul class="lines" id="lines" aria-label="Cart lines"></ul>
+      <div class="coupon">
+        <label for="coupon" style="position:absolute;left:-9999px">Coupon</label>
+        <input id="coupon" placeholder="Coupon code" aria-label="Coupon">
+        <button class="primary" id="apply" type="button">Apply coupon</button>
+      </div>
+      <p class="msg" id="couponMsg" role="status" aria-label="Coupon message"></p>
+      <div class="row"><span>Subtotal</span><span id="subtotal" aria-label="Subtotal">$0.00</span></div>
+      <div class="row"><span>Discount</span><span id="discount" aria-label="Discount">-$0.00</span></div>
+      <div class="row"><span>Shipping</span><span id="shipping" role="status" aria-label="Shipping">$0.00</span></div>
+      <div class="row total"><span>Total</span><span id="total" role="status" aria-label="Order total">$0.00</span></div>
+      <button class="primary checkout" id="checkout" type="button">Checkout</button>
+      <p class="msg" id="checkoutMsg" role="status" aria-label="Checkout message"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="newsTitle">
+      <h2 id="newsTitle">Get 10% off your first order</h2>
+      <form class="signup" id="signup" novalidate>
+        <label for="email">Email</label>
+        <input id="email" type="email" placeholder="you@example.com" autocomplete="email">
+        <button class="primary" type="submit">Subscribe</button>
+        <p class="msg" id="signupMsg" role="status" aria-label="Signup message"></p>
+      </form>
+    </section>
+  </aside>
+</main>
+<footer>
+  A demo store for <a href="https://github.com/let-the-dreamers-rise">Playback</a>. It ships with known bugs on purpose so Playback has something to find.
+  Add <code>?release=next</code> to load the build where they are fixed, or <code>?fix=coupon,search</code> to fix some of them.
+</footer>
+
+<script>
+// Bugs are real code paths, not flags in the UI. Each is fixed in the "next" release, so a
+// team can watch Playback reproduce a bug on the current build and verify the fix on the next.
+const params = new URLSearchParams(location.search);
+const next = params.get("release") === "next";
+const fixes = new Set((params.get("fix") || "").split(",").filter(Boolean));
+const BUILDS = {"a1f3c9e": [], "b72d044": [], "c03e8a1": ["email"], "d4419f2": ["email", "search"], "e5a7b30": ["email", "search", "count"], "f61c2d8": ["email", "search", "count", "remove"], "0782e4b": ["email", "search", "count", "remove", "checkout"], "18a9f57": ["email", "search", "count", "remove", "checkout", "shipping"], "29b0c63": ["email", "search", "count", "remove", "checkout", "shipping"], "3ac1d72": ["email", "search", "count", "remove", "checkout", "shipping", "coupon"], "4bd2e81": ["email", "search", "count", "remove", "checkout", "shipping", "coupon"], "5ce3f90": ["email", "search", "count", "remove", "checkout", "shipping", "coupon"]};
+// ?build=<sha> loads the store as it was at that commit (used by Playback's bisect demo).
+const build = (params.get("build") || "").slice(0, 7);
+const present = BUILDS[build];
+// ?break=shipping puts a bug back, the way a careless fix PR would (used by the verify demo).
+const breaks = new Set((params.get("break") || "").split(",").filter(Boolean));
+const fixed = (bug) => !breaks.has(bug) && (next || fixes.has(bug) || (present !== undefined && !present.includes(bug)));
+if (present) { const r = document.getElementById("release"); r.textContent = "build: " + build; }
+if (next) { const r = document.getElementById("release"); r.textContent = "release: next"; r.classList.add("next"); }
+
+const PRODUCTS = [
+  { id: "mug", name: "Stoneware Mug", price: 18, emoji: "☕", tint: "#efe6da" },
+  { id: "kettle", name: "Pour-over Kettle", price: 48, emoji: "🫖", tint: "#e3ece8" },
+  { id: "throw", name: "Wool Throw", price: 64, emoji: "🧶", tint: "#ece3ea" },
+  { id: "candle", name: "Cedar Candle", price: 22, emoji: "🕯️", tint: "#f1ead9" },
+  { id: "plant", name: "Pothos in Clay Pot", price: 32, emoji: "🪴", tint: "#e2ecdf" },
+  { id: "board", name: "Walnut Serving Board", price: 50, emoji: "🪵", tint: "#eee4da" },
+];
+const COUPONS = { SAVE10: 10, WELCOME15: 15 };
+const FREE_SHIPPING_AT = 50, SHIPPING = 6.5;
+
+let cart = [];        // { id, name, price, qty }
+let couponPct = 0;
+const $ = (id) => document.getElementById(id);
+const money = (n) => `$${n.toFixed(2)}`;
+
+function renderProducts(list) {
+  const grid = $("products");
+  grid.innerHTML = "";
+  if (!list.length) { grid.innerHTML = '<p class="empty">No products match your search.</p>'; return; }
+  for (const p of list) {
+    const card = document.createElement("article");
+    card.className = "card";
+    card.innerHTML = `<div class="swatch" style="background:${p.tint}" aria-hidden="true">${p.emoji}</div>
+      <div class="body"><h3>${p.name}</h3><span class="price">${money(p.price)}</span>
+      <button class="primary" aria-label="Add ${p.name} to cart">Add to cart</button></div>`;
+    card.querySelector("button").onclick = () => add(p);
+    grid.appendChild(card);
+  }
+}
+
+function add(p) {
+  const line = cart.find((l) => l.id === p.id);
+  if (line) line.qty += 1; else cart.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
+  render();
+}
+
+function totals() {
+  const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
+  // BUG coupon: the percentage is divided by 10 instead of 100, so SAVE10 takes 100% off.
+  const discount = fixed("coupon") ? subtotal * couponPct / 100 : subtotal * couponPct / 10;
+  const after = subtotal - discount;
+  // BUG shipping: "$50 or more" is coded as "more than $50", so a $50 order still pays shipping.
+  const free = fixed("shipping") ? after >= FREE_SHIPPING_AT : after > FREE_SHIPPING_AT;
+  const shipping = cart.length === 0 || free ? 0 : SHIPPING;
+  return { subtotal, discount, shipping, total: after + shipping };
+}
+
+function render() {
+  // BUG count: the badge counts cart lines, not items, so 3 mugs show as 1.
+  $("count").textContent = fixed("count") ? cart.reduce((s, l) => s + l.qty, 0) : cart.length;
+  const ul = $("lines");
+  ul.innerHTML = "";
+  cart.forEach((l, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${l.name}</span>
+      <input type="number" min="1" value="${l.qty}" aria-label="Quantity of ${l.name}">
+      <span>${money(l.price * l.qty)}</span>
+      <button class="ghost" aria-label="Remove ${l.name}">✕</button>`;
+    li.querySelector("input").onchange = (e) => { l.qty = Math.max(1, parseInt(e.target.value, 10) || 1); render(); };
+    // BUG remove: always removes the first line instead of the one clicked.
+    li.querySelector("button").onclick = () => { cart.splice(fixed("remove") ? i : 0, 1); render(); };
+    ul.appendChild(li);
+  });
+  if (!cart.length) ul.innerHTML = '<li style="display:block;color:var(--muted)">Your cart is empty.</li>';
+  const t = totals();
+  $("subtotal").textContent = money(t.subtotal);
+  $("discount").textContent = `-${money(t.discount)}`;
+  $("shipping").textContent = t.shipping ? money(t.shipping) : "Free";
+  $("total").textContent = money(t.total);
+}
+
+$("apply").onclick = () => {
+  const code = $("coupon").value.trim().toUpperCase();
+  const msg = $("couponMsg");
+  if (COUPONS[code]) { couponPct = COUPONS[code]; msg.textContent = `Coupon ${code} applied: ${couponPct}% off`; msg.className = "msg ok"; }
+  else { couponPct = 0; msg.textContent = "That coupon code isn't valid."; msg.className = "msg err"; }
+  render();
+};
+
+$("searchForm").onsubmit = (e) => {
+  e.preventDefault();
+  const q = $("search").value.trim();
+  // BUG search: matching is case-sensitive, so "mug" finds nothing.
+  renderProducts(PRODUCTS.filter((p) => fixed("search") ? p.name.toLowerCase().includes(q.toLowerCase()) : p.name.includes(q)));
+};
+
+$("checkout").onclick = () => {
+  const msg = $("checkoutMsg");
+  if (!cart.length) {
+    if (fixed("checkout")) { msg.textContent = "Your cart is empty. Add something first."; msg.className = "msg err"; return; }
+    // BUG checkout: an empty cart crashes the handler and the page shows nothing.
+    const order = undefined; order.items.length;
+  }
+  msg.textContent = `Order placed! Total charged ${money(totals().total)}.`;
+  msg.className = "msg ok";
+};
+
+$("signup").onsubmit = (e) => {
+  e.preventDefault();
+  const email = $("email").value.trim();
+  // BUG email: the pattern rejects valid plus-addresses like ash+shop@example.com.
+  const re = fixed("email") ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/ : /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  const msg = $("signupMsg");
+  if (re.test(email)) { msg.textContent = "You're on the list. Check your inbox for 10% off."; msg.className = "msg ok"; }
+  else { msg.textContent = "Please enter a valid email address."; msg.className = "msg err"; }
+};
+
+renderProducts(PRODUCTS);
+render();
+</script>
+</body>
+</html>

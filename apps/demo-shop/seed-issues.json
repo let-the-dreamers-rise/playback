@@ -1,0 +1,10 @@
+[
+  {"type":"Bug","summary":"Coupon SAVE10 makes the whole order free","description":"Steps to reproduce:\n1. Open {SHOP}\n2. Add the Pour-over Kettle to the cart\n3. Enter coupon SAVE10 and apply it\n\nExpected: 10% off, total $49.70 (shipping $6.50 applies).\nActual: total shows $0.00 (or close to it). We're giving products away."},
+  {"type":"Bug","summary":"Orders of exactly $50 are still charged shipping","description":"Our banner says free shipping on orders of $50 or more. Add the Walnut Serving Board ($50) on {SHOP} and the cart still charges $6.50 shipping."},
+  {"type":"Bug","summary":"Cart badge shows 1 when I add three mugs","description":"On {SHOP}, click Add to cart on the Stoneware Mug three times. The cart badge in the header says 1 instead of 3."},
+  {"type":"Bug","summary":"Removing an item from the cart removes the wrong one","description":"Add the Stoneware Mug then the Cedar Candle on {SHOP}. Remove the Cedar Candle. The mug disappears and the candle stays."},
+  {"type":"Bug","summary":"Search for 'mug' returns nothing","description":"Customers search in lower case. Searching 'mug' on {SHOP} shows 'No products match your search', but we sell a Stoneware Mug."},
+  {"type":"Bug","summary":"Checkout button does nothing on an empty cart","description":"Click Checkout on {SHOP} with nothing in the cart. Nothing happens. Support says the console shows an error. We should tell the customer their cart is empty."},
+  {"type":"Bug","summary":"Newsletter rejects emails with a plus sign","description":"Signing up with ash+shop@example.com on {SHOP} says 'Please enter a valid email address'. Plus addresses are valid."},
+  {"type":"Story","summary":"Free shipping and coupons combine correctly at checkout","description":"As a shopper I want coupons and free shipping to work together so the total I see is what I pay.\n\nTest on {SHOP}?release=next\n\nAcceptance criteria:\n- Adding the Walnut Serving Board ($50) shows Shipping: Free\n- Applying WELCOME15 to a Pour-over Kettle ($48) gives a discount of $7.20\n- The order total updates without reloading the page"}
+]

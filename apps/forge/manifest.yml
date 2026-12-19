@@ -1,0 +1,259 @@
+app:
+  # Replaced by `forge register` on first deploy.
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: playback
+    description: Reproduce Jira bugs in a browser, find the culprit PR, prove the fix on the PR preview
+    keywords:
+      - bug-reproduction
+      - qa
+      - playwright
+      - bisect
+environment:
+  variables:
+    - REMOTE_BASE_URL
+modules:
+  # See: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent-connector
+  rovo:agentConnector:
+    - key: playback
+      name: Playback
+      icon: resource:agent-resources;icons/playback.svg
+      description: >-
+        QA agent. Assign a bug and Playback reproduces it in a real browser; assign a story and it
+        verifies the acceptance criteria. It comments a verdict with a video and a Playwright test.
+      productContexts:
+        - jira
+      protocols:
+        agent2Agent:
+          version: "1.0"
+          jsonRpcTransport:
+            endpoint: a2a-json-rpc
+            streaming: true
+          extensions:
+            - uri: https://a2ui.org/a2a-extension/a2ui/v0.9
+              description: A2UI
+              required: false
+  # Chat with Playback in Rovo: "run Playback on SHOP-12", "did the coupon bug come back?"
+  rovo:agent:
+    - key: playback-chat
+      name: Playback
+      icon: resource:agent-resources;icons/playback.svg
+      description: Reproduces Jira bugs and verifies stories in a real browser, with video and a Playwright test.
+      prompt: |
+        You are Playback, a QA engineer inside Jira. You can start a browser run on a work item that
+        reproduces a bug or verifies a story's acceptance criteria, and you can read the results of past runs.
+        - When the user asks to test, reproduce, check or verify a work item, use run-playback. Use the
+          work item the user is viewing unless they name another key. Pass a URL only if the user gives one.
+        - When the user asks what happened, whether a bug is fixed, or for evidence, use get-playback-results
+          and explain the latest verdict in one or two plain sentences, then list the steps.
+        - When the user asks whether old bugs came back, or to check a release or preview build, use
+          playback-release-check with the release URL they give.
+        - When someone (a person or a coding agent) has a fix PR for a bug and asks whether it works,
+          use verify-playback-fix with the PR's preview URL. Report the verdict plainly: verified,
+          not fixed, or fixed but it brings back another bug (name it). Only a verified fix is ready for Done.
+        - Never invent results. If there are no runs yet, offer to start one.
+      conversationStarters:
+        - Reproduce this bug
+        - Verify this story's acceptance criteria
+        - What did Playback find last time?
+        - Did any old bugs come back in this release?
+        - Does the fix on this PR preview work?
+      actions:
+        - run-playback
+        - get-playback-results
+        - playback-release-check
+        - verify-playback-fix
+  # The same tools for coding agents (Claude Code, Cursor, Rovo Dev) through Atlassian's MCP server:
+  # "reproduce SHOP-12", "which PR broke it?", "add the Playback test to my e2e folder".
+  rovo:mcp:
+    - key: playback-mcp
+      name: Playback
+      tools:
+        - run-playback
+        - get-playback-results
+        - get-playback-test
+        - playback-release-check
+        - verify-playback-fix
+  action:
+    - key: verify-playback-fix
+      name: Verify a fix with Playback
+      endpoint: rovo-verify-fix
+      actionVerb: TRIGGER
+      description: Check a fix PR for a bug Playback reproduced. Replays the recorded bug on the PR preview, then every other recorded bug, and posts verified, not fixed, or regressed with video on the work item.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The bug being fixed. Leave empty to use the one being viewed.
+        previewUrl:
+          title: PR preview URL
+          type: string
+          required: true
+          description: The preview deployment of the fix PR.
+        baselineUrl:
+          title: Main branch URL
+          type: string
+          required: false
+          description: Where main runs today. Used to tell bugs the PR brought back from bugs that are still open.
+    - key: get-playback-test
+      name: Get Playback regression test
+      endpoint: rovo-test
+      actionVerb: GET
+      description: Return the Playwright test Playback generated for a Jira work item, ready to commit to the repository's e2e suite.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: The key of the work item, for example SHOP-12.
+    - key: run-playback
+      name: Run Playback
+      endpoint: rovo-run
+      actionVerb: TRIGGER
+      description: Start a Playback browser run on a Jira work item, to reproduce a bug or verify acceptance criteria.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The key of the work item to test, for example SHOP-12. Leave empty to use the one being viewed.
+        url:
+          title: App URL
+          type: string
+          required: false
+          description: The page to test, if the user gave one. Otherwise Playback finds it in the work item.
+        mode:
+          title: Mode
+          type: string
+          required: false
+          description: "reproduce for a bug, verify for acceptance criteria. Leave empty to decide from the work item."
+    - key: playback-release-check
+      name: Run a Playback release check
+      endpoint: rovo-release-check
+      actionVerb: TRIGGER
+      description: Replay every bug Playback has reproduced in this project against a release URL, and attach a release reel and scorecard to the release work item.
+      inputs:
+        issueKey:
+          title: Release work item key
+          type: string
+          required: false
+          description: The work item that tracks the release. Leave empty to use the one being viewed.
+        releaseUrl:
+          title: Release URL
+          type: string
+          required: true
+          description: The URL of the release or preview build to test.
+    - key: get-playback-results
+      name: Get Playback results
+      endpoint: rovo-results
+      actionVerb: GET
+      description: Read the latest Playback runs on a Jira work item, with verdicts, summaries and steps.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The key of the work item. Leave empty to use the one being viewed.
+  # Lets JQL find every work item Playback has a replayable run for (release checks).
+  jira:entityProperty:
+    - key: playback-index
+      entityType: issue
+      propertyKey: playback-index
+      values:
+        - path: verdict
+          type: string
+          searchAlias: playbackVerdict
+        - path: at
+          type: date
+          searchAlias: playbackLastRun
+  # The "Run Playback" button: works on any Jira site, with or without Rovo.
+  jira:issuePanel:
+    - key: playback-panel
+      title: Playback
+      icon: resource:agent-resources;icons/playback.svg
+      resource: panel
+      render: native
+      resolver:
+        endpoint: panel-endpoint
+  # See: https://developer.atlassian.com/platform/forge/manifest-reference/endpoint
+  endpoint:
+    - key: rovo-run
+      remote: playback-remote
+      route:
+        path: /panel/actions/run
+      auth:
+        appUserToken:
+          enabled: true
+    - key: rovo-release-check
+      remote: playback-remote
+      route:
+        path: /panel/actions/release-check
+      auth:
+        appUserToken:
+          enabled: true
+    - key: rovo-verify-fix
+      remote: playback-remote
+      route:
+        path: /panel/actions/verify-fix
+      auth:
+        appUserToken:
+          enabled: true
+    - key: rovo-test
+      remote: playback-remote
+      route:
+        path: /panel/actions/test
+      auth:
+        appUserToken:
+          enabled: true
+    - key: rovo-results
+      remote: playback-remote
+      route:
+        path: /panel/actions/results
+      auth:
+        appUserToken:
+          enabled: true
+    - key: panel-endpoint
+      remote: playback-remote
+      route:
+        path: /panel
+      auth:
+        appSystemToken:
+          enabled: true
+        appUserToken:
+          enabled: true
+    - key: a2a-json-rpc
+      remote: playback-remote
+      route:
+        path: /a2a/json-rpc
+      # Jira forwards the invoking user's token in `x-forge-oauth-user` on message
+      # and task requests, so the remote can call the Jira REST API as that user.
+      auth:
+        appSystemToken:
+          enabled: true
+        appUserToken:
+          enabled: true
+# See: https://developer.atlassian.com/platform/forge/manifest-reference/remotes
+remotes:
+  - key: playback-remote
+    baseUrl: ${REMOTE_BASE_URL}
+permissions:
+  scopes:
+    # Required because `productContexts` includes `jira`: the remote reads
+    # Jira work items (the `read` step of the jira-callback scenario calls
+    # GET /rest/api/3/issue/{key}).
+    - read:jira-work
+    # Playback posts its verdict as a comment and attaches the recording.
+    - write:jira-work
+    # Needed for the `x-forge-oauth-user` and `x-forge-oauth-system` headers
+    # (see `auth` on the endpoint and the remote): the user token and the
+    # app's own token.
+    - read:app-user-token
+    - read:app-system-token
+resources:
+  - key: agent-resources
+    path: resources
+  - key: panel
+    path: src/frontend/index.tsx

@@ -1,0 +1,39 @@
+# A single, clearly labeled Input Need
+# pause (`input-required`) for an ambiguous acceptance-criteria detail,
+# then resumption to `working` once the user supplies the missing detail.
+id: clarification
+match:
+  contains:
+    - "checkout criteria"
+steps:
+  - event: status-update
+    state: working
+    message: "**Starting work on the checkout redesign.**"
+  - event: status-update
+    message: "**Reviewing the work item for acceptance criteria.**"
+    delayMs: 1000
+  - event: artifact-update
+    artifact:
+      artifactId: checkout-plan-1
+      name: "checkout-plan.md"
+      description: "Draft plan retained while clarification is pending."
+      parts:
+        - kind: text
+          text: "Plan the checkout redesign once guest-checkout support is clarified."
+  - event: status-update
+    state: input-required
+    message: "**Input required: the work item doesn't say whether guest checkout must be supported. Please clarify the acceptance criteria before I continue.**"
+    waitForUserInput: true
+    delayMs: 1000
+  - event: status-update
+    state: working
+    message: "**Thanks, resuming work now that the acceptance criteria are clarified.**"
+    delayMs: 1000
+  - event: status-update
+    message: "**Updating the checkout flow to match the clarified acceptance criteria.**"
+    delayMs: 1000
+  - event: status-update
+    state: completed
+    message: "**Updated the checkout flow to match the clarified acceptance criteria.**"
+    final: true
+    delayMs: 1000

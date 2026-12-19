@@ -1,0 +1,34 @@
+# Repository access is revoked after the
+# task has already been accepted and started, and cannot be recovered
+# through authorization. Ends in `failed` with a diagnostic Artifact
+# preserving the unpushed fix for manual application.
+id: access-revoked
+match:
+  contains:
+    - "archived reports"
+steps:
+  - event: status-update
+    state: working
+    message: "**Starting work on the archived-reports repository fix.**"
+  - event: status-update
+    message: "**Applying the fix and preparing to push the change.**"
+    delayMs: 1000
+  - event: status-update
+    message: "**Tool: pushing the commit to the archived-reports repository.**"
+    delayMs: 1000
+  - event: artifact-update
+    artifact:
+      artifactId: unapplied-patch-1
+      name: "unpushed-fix.patch"
+      description: "The fix could not be pushed because repository access was revoked mid-task; preserved here for manual application."
+      metadata:
+        kind: patch
+      parts:
+        - kind: text
+          text: "--- a/reports.ts\n+++ b/reports.ts\n@@ fix applied locally but not pushed"
+    delayMs: 1000
+  - event: status-update
+    state: failed
+    message: "**Repository access was revoked after the task began and could not be recovered, so the fix could not be pushed.**"
+    final: true
+    delayMs: 1000

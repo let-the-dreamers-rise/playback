@@ -1,0 +1,18 @@
+# Initial clarification before ordinary work begins.
+id: input-resume
+match:
+  contains:
+    - "target environment"
+steps:
+  - event: status-update
+    state: input-required
+    message: "**Input required: please confirm the target environment before I begin work.**"
+    waitForUserInput: true
+  - event: status-update
+    state: working
+    message: "**Thanks, starting work with the confirmed target environment.**"
+  - event: status-update
+    state: completed
+    delayMs: 3000
+    message: "**Completed the requested work for the confirmed target environment.**"
+    final: true

@@ -1,0 +1,75 @@
+# A2UI scenario: one card at a time from the Agentic Jira catalog, each sent
+# as A2UI v0.9 data parts on an agent message. The next card appears after
+# the user replies to the previous one (any reply, click or typed):
+#   1. MultipleChoice  2. ToolApproval
+# Needs the A2UI A2A extension in the Forge manifest. Jira only renders
+# catalogs it advertised in Message.metadata.a2uiClientCapabilities and sends
+# the A2A-Extensions header when A2UI is on; this scenario does not check
+# either yet, so it always sends the surfaces.
+id: demo-a2ui
+match:
+  contains:
+    - "show a2ui"
+steps:
+  - event: status-update
+    state: input-required
+    waitForUserInput: true
+    message: "What should I work on first? Pick one below, or reply in chat."
+    a2ui:
+      - version: v0.9
+        createSurface:
+          surfaceId: simulator-choice-demo
+          catalogId: com.atlassian.agentic-jira/v0_9/v1
+      - version: v0.9
+        updateComponents:
+          surfaceId: simulator-choice-demo
+          components:
+            - id: root
+              component: MultipleChoice
+              label: First task
+              placeholder: Choose a task
+              options:
+                - { label: Triage the bug, value: triage }
+                - { label: Write the fix, value: fix }
+                - { label: Add tests, value: tests }
+              value: { path: /choice/selection }
+              onChange:
+                event:
+                  name: choiceSelected
+                  context:
+                    selection: { path: /choice/selection }
+      - version: v0.9
+        updateDataModel:
+          surfaceId: simulator-choice-demo
+          path: /choice/selection
+          value: []
+  - event: status-update
+    state: input-required
+    waitForUserInput: true
+    message: "I'd like to run this tool. Allow it, or reply with `allow` or `reject`."
+    a2ui:
+      - version: v0.9
+        createSurface:
+          surfaceId: simulator-tool-demo
+          catalogId: com.atlassian.agentic-jira/v0_9/v1
+      - version: v0.9
+        updateComponents:
+          surfaceId: simulator-tool-demo
+          components:
+            - id: root
+              component: ToolApproval
+              title: Agent wants to use this tool
+              tools:
+                - id: run-tests
+                  name: Run tests
+                  description: Runs the test suite in the selected repository.
+              value: { path: /tools/decisions }
+              onSubmit:
+                event:
+                  name: toolsDecided
+                  context:
+                    decisions: { path: /tools/decisions }
+  - event: status-update
+    state: completed
+    message: "**Thanks, both cards answered.**"
+    final: true

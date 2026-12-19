@@ -1,0 +1,304 @@
+import { invokeRemote } from "@forge/bridge";
+import ForgeReconciler, {
+  Box,
+  Button,
+  CodeBlock,
+  Heading,
+  Inline,
+  Link,
+  Lozenge,
+  ProgressBar,
+  SectionMessage,
+  Select,
+  Stack,
+  Strong,
+  Text,
+  Textfield,
+  useProductContext,
+} from "@forge/react";
+import React, { useCallback, useEffect, useState } from "react";
+
+type Verdict = "reproduced" | "not_reproduced" | "verified" | "failed_verification" | "need_input";
+type StoredRun = {
+  at: string;
+  mode: "reproduce" | "verify";
+  verdict: Verdict;
+  summary: string;
+  question?: string;
+  url: string;
+  seconds: number;
+  steps: { text: string; ok: boolean }[];
+  bisect?: { sha: string; message: string; author: string; pr?: { id: string; title: string; url: string }; probes: number };
+  attachments: string[];
+  test: string;
+};
+type VerifyRecord = { at: string; previewUrl: string; verdict: "fix_verified" | "fix_failed" | "regressed"; regressions: string[]; seconds: number };
+type LiveRun = {
+  id: string;
+  state: "running" | "done" | "need_url" | "failed";
+  status: string[];
+  result?: StoredRun;
+  question?: string;
+  error?: string;
+  elapsed: number;
+};
+
+const VERDICT: Record<Verdict, { label: string; appearance: "removed" | "success" | "default" | "moved" }> = {
+  reproduced: { label: "Reproduced", appearance: "removed" },
+  failed_verification: { label: "Failed verification", appearance: "removed" },
+  verified: { label: "Verified", appearance: "success" },
+  not_reproduced: { label: "Could not reproduce", appearance: "default" },
+  need_input: { label: "Needs input", appearance: "moved" },
+};
+
+async function call<T>(path: string, method: "GET" | "POST" = "GET", body?: unknown): Promise<T> {
+  const res = await invokeRemote({ path, method, body, headers: { "content-type": "application/json" } } as never);
+  const r = res as unknown as { status: number; body: T & { error?: string } };
+  if (r.status >= 400) throw new Error(r.body?.error ?? `Request failed (${r.status})`);
+  return r.body;
+}
+
+function RunCard({ run, latest }: { run: StoredRun; latest: boolean }) {
+  const v = VERDICT[run.verdict];
+  return (
+    <Stack space="space.100">
+      <Inline space="space.100" alignBlock="center">
+        <Lozenge appearance={v.appearance} isBold={latest}>
+          {v.label}
+        </Lozenge>
+        <Text size="small">
+          {run.mode === "reproduce" ? "Reproduce" : "Verify"} · {run.seconds} s · {new Date(run.at).toLocaleString()}
+        </Text>
+      </Inline>
+      <Text>{run.summary}</Text>
+      {run.bisect ? (
+        <SectionMessage appearance="error" title={`Introduced by ${run.bisect.pr ? `PR #${run.bisect.pr.id}` : run.bisect.sha.slice(0, 7)}`}>
+          <Text>
+            {run.bisect.pr?.title ?? run.bisect.message.split("\n")[0]} · {run.bisect.author} · found in {run.bisect.probes} test runs
+          </Text>
+          {run.bisect.pr?.url ? <Link href={run.bisect.pr.url}>Open the pull request</Link> : null}
+        </SectionMessage>
+      ) : null}
+      {run.question ? (
+        <Text>
+          <Strong>Question:</Strong> {run.question}
+        </Text>
+      ) : null}
+      {latest ? (
+        <Stack space="space.050">
+          {run.steps.map((s, i) => (
+            <Text key={String(i)} size="small">
+              {s.ok ? "✓" : "✗"} {i + 1}. {s.text}
+            </Text>
+          ))}
+          {run.attachments.length ? <Text size="small">Evidence attached to this work item: {run.attachments.join(", ")}</Text> : null}
+          {run.test ? <CodeBlock language="typescript" text={run.test} showLineNumbers={false} /> : null}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}
+
+// The loop Playback closes: reproduce, name the culprit, check the fix, ready for Done.
+function Timeline({ repro, verify, verifying }: { repro?: StoredRun; verify?: VerifyRecord; verifying: boolean }) {
+  if (!repro) return null;
+  const fresh = verify && new Date(verify.at) > new Date(repro.at) ? verify : undefined;
+  const step = (label: string, appearance: "success" | "removed" | "default" | "inprogress" | "moved") => (
+    <Lozenge appearance={appearance}>{label}</Lozenge>
+  );
+  const fixLabel = verifying
+    ? step("3 Checking fix…", "inprogress")
+    : fresh?.verdict === "fix_failed"
+      ? step("3 Fix failed", "removed")
+      : fresh?.verdict === "regressed"
+        ? step(`3 Broke ${fresh.regressions.join(", ")}`, "removed")
+        : fresh
+          ? step("3 Fix works", "success")
+          : step("3 Waiting for a fix", "default");
+  return (
+    <Stack space="space.100">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        {step("1 Reproduced", "success")}
+        <Text>→</Text>
+        {repro.bisect ? step(`2 Culprit ${repro.bisect.pr ? `PR #${repro.bisect.pr.id}` : repro.bisect.sha.slice(0, 7)}`, "success") : step("2 Culprit unknown", "default")}
+        <Text>→</Text>
+        {fixLabel}
+        <Text>→</Text>
+        {fresh?.verdict === "fix_verified" ? step("4 Ready for Done", "success") : step("4 Not ready", "default")}
+      </Inline>
+      {fresh ? (
+        <Text size="small">
+          Last fix check: {fresh.previewUrl} · {fresh.seconds} s · {new Date(fresh.at).toLocaleString()}
+        </Text>
+      ) : null}
+    </Stack>
+  );
+}
+
+function App() {
+  const context = useProductContext();
+  const issueKey = (context?.extension as { issue?: { key?: string } } | undefined)?.issue?.key;
+  const [history, setHistory] = useState<StoredRun[]>([]);
+  const [live, setLive] = useState<LiveRun | undefined>();
+  const [url, setUrl] = useState("");
+  const [mode, setMode] = useState<"auto" | "reproduce" | "verify">("auto");
+  const [error, setError] = useState<string | undefined>();
+  const [verify, setVerify] = useState<VerifyRecord | undefined>();
+  const [verifying, setVerifying] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [notice, setNotice] = useState<string | undefined>();
+
+  const loadHistory = useCallback(async () => {
+    if (!issueKey) return;
+    try {
+      const h = await call<{ runs: StoredRun[]; verify?: VerifyRecord; verifying?: boolean; activeRunId?: string }>(`/history/${issueKey}`);
+      setHistory(h.runs);
+      setVerify(h.verify);
+      setVerifying(Boolean(h.verifying));
+      if (h.activeRunId) setLive({ id: h.activeRunId, state: "running", status: ["Running…"], elapsed: 0 });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [issueKey]);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
+  useEffect(() => {
+    if (!live || live.state !== "running") return;
+    const timer = setTimeout(async () => {
+      try {
+        const next = await call<LiveRun>(`/runs/${live.id}`);
+        setLive(next);
+        if (next.state !== "running") void loadHistory();
+      } catch (e) {
+        setError((e as Error).message);
+        setLive(undefined);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [live, loadHistory]);
+
+  useEffect(() => {
+    if (!verifying) return;
+    const timer = setTimeout(() => void loadHistory(), 3000);
+    return () => clearTimeout(timer);
+  }, [verifying, verify, loadHistory]);
+
+  const checkFix = async () => {
+    setError(undefined);
+    try {
+      const r = await call<{ message: string; running: boolean }>("/verify", "POST", { issueKey, previewUrl });
+      setNotice(r.message);
+      setVerifying(r.running);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const repro = history.find((r) => r.verdict === "reproduced");
+
+  const start = async () => {
+    setError(undefined);
+    try {
+      const { id } = await call<{ id: string }>("/runs", "POST", {
+        issueKey,
+        url: url || undefined,
+        mode: mode === "auto" ? undefined : mode,
+      });
+      setLive({ id, state: "running", status: ["Starting a browser…"], elapsed: 0 });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const running = live?.state === "running";
+  return (
+    <Stack space="space.200">
+      <Text>
+        Playback opens your app in a real browser, follows this work item's steps or acceptance criteria, and reports back
+        with a recording and a Playwright test.
+      </Text>
+      {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
+      <Timeline repro={repro} verify={verify} verifying={verifying} />
+      {repro && !running ? (
+        <Inline space="space.100" alignBlock="center">
+          <Box xcss={{ width: "360px" }}>
+            <Textfield
+              name="preview"
+              placeholder="Fix PR preview URL"
+              value={previewUrl}
+              onChange={(e) => setPreviewUrl((e.target as unknown as { value: string }).value)}
+            />
+          </Box>
+          <Button onClick={checkFix} isDisabled={!previewUrl || verifying}>
+            Check the fix
+          </Button>
+        </Inline>
+      ) : null}
+      {notice && verifying ? <Text size="small">{notice}</Text> : null}
+      {live?.state === "need_url" ? (
+        <SectionMessage appearance="warning">{live.question}</SectionMessage>
+      ) : null}
+      {live?.state === "failed" ? <SectionMessage appearance="error">Playback hit an error: {live.error}</SectionMessage> : null}
+
+      {running ? (
+        <Box>
+          <Stack space="space.100">
+            <Heading size="small">Running… {live?.elapsed ?? 0} s</Heading>
+            <ProgressBar isIndeterminate ariaLabel="Playback is running" />
+            {live?.status.slice(-6).map((s, i) => (
+              <Text key={String(i)} size="small">
+                {s}
+              </Text>
+            ))}
+          </Stack>
+        </Box>
+      ) : (
+        <Stack space="space.100">
+          <Textfield
+            name="url"
+            placeholder="App URL (optional: taken from the work item if empty)"
+            value={url}
+            onChange={(e) => setUrl((e.target as unknown as { value: string }).value)}
+          />
+          <Inline space="space.100" alignBlock="center">
+            <Box xcss={{ width: "200px" }}>
+              <Select
+                inputId="mode"
+                options={[
+                  { label: "Auto", value: "auto" },
+                  { label: "Reproduce bug", value: "reproduce" },
+                  { label: "Verify criteria", value: "verify" },
+                ]}
+                defaultValue={{ label: "Auto", value: "auto" }}
+                onChange={(o: { value: "auto" | "reproduce" | "verify" }) => setMode(o.value)}
+              />
+            </Box>
+            <Button appearance="primary" onClick={start} isDisabled={!issueKey}>
+              Run Playback
+            </Button>
+          </Inline>
+        </Stack>
+      )}
+
+      {history.length ? (
+        <Stack space="space.200">
+          <Heading size="xsmall">Runs</Heading>
+          {history.map((r, i) => (
+            <RunCard key={r.at} run={r} latest={i === 0} />
+          ))}
+        </Stack>
+      ) : running ? null : (
+        <Text size="small">No runs yet. You can also assign this work item to Playback in Rovo.</Text>
+      )}
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

@@ -1,0 +1,34 @@
+{
+  "name": "rovo-agent-connector-remote-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "the minimum Forge Remote backend for Rovo Agent Connector",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "rm -rf dist && tsc && cp -R ../scenarios dist/scenarios",
+    "build:test": "rm -rf dist-test && tsc --project tsconfig.test.json && cp -R ../scenarios dist-test/scenarios",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test",
+    "dev": "npm run build && bash ../../scripts/env-var.sh 'tsc --watch --preserveWatchOutput & SCENARIO_DIRECTORY=../scenarios node --watch dist/index.js'",
+    "format": "biome format --write",
+    "format:check": "biome format",
+    "lint": "npm run lint:check",
+    "lint:check": "biome lint",
+    "lint:fix": "biome lint --write",
+    "start": "npm run build && bash ../../scripts/env-var.sh 'SCENARIO_DIRECTORY=../scenarios node dist/index.js'",
+    "test": "npm run build:test && AGENT_MODE=scenarios node --test dist-test/test/*.test.js",
+    "typecheck": "tsc --project tsconfig.typecheck.json"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "^1.3.0",
+    "@forge-ahead/errors": "github:ibuchanan/forge-ahead-errors",
+    "@forge-ahead/logging": "github:ibuchanan/forge-ahead-logging",
+    "@forge-ahead/remote": "github:ibuchanan/forge-ahead-remote",
+    "express": "^5.3.0",
+    "playwright-core": "^1.63.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0"
+  }
+}
