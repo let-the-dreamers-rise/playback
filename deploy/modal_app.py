@@ -35,7 +35,10 @@ image = (
     .add_local_file(ROOT / "apps" / "forge" / "package.json", "/app/apps/forge/package.json", copy=True)
     .add_local_dir(ROOT / "apps" / "scenarios", "/app/apps/scenarios", copy=True)
     .run_commands(
-        "cd /app && npm ci --workspace=apps/remote --include-workspace-root=false",
+        # NODE_ENV=production is set above, so ask for devDependencies explicitly.
+        "cd /app && npm ci --include=dev --workspace=apps/remote --include-workspace-root=false",
+        # tsc is a root devDependency, which the workspace-only install skips; match its version.
+        "npm install -g typescript@5.9",
         "cd /app && npm run --workspace=apps/remote build",
     )
     # Static site files last, so copy edits don't rebuild the node layer.
