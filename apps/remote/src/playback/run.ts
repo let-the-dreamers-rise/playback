@@ -5,6 +5,7 @@ import {
   type RunResult,
   snapshot,
 } from "./browser.js";
+import { TicketReader } from "./reader.js";
 import { type Brief, type LlmCall, nextTurn, type Verdict } from "./planner.js";
 
 export const MAX_ACTIONS = 14;
@@ -52,6 +53,10 @@ export function describeAction(a: Action): string {
       return `Check ${target} shows "${a.contains}"`;
     case "expectVisible":
       return `Check ${target} is visible`;
+    case "expectNotText":
+      return `Check ${target} no longer shows "${a.contains}"`;
+    case "expectHidden":
+      return `Check "${a.text}" is not shown`;
     case "expectNoConsoleErrors":
       return "Check the console has no errors";
   }
@@ -84,7 +89,8 @@ export function urlAllowed(url: string, allowedHosts: string[]): boolean {
 
 export async function runPlayback(opts: {
   brief: Brief;
-  llm: LlmCall;
+  // Optional: without a model, the ticket reader follows the written steps on its own.
+  llm?: LlmCall | undefined;
   outDir: string;
   allowedHosts?: string[] | undefined;
   onProgress?: ((p: Progress) => void | Promise<void>) | undefined;
@@ -102,6 +108,20 @@ export async function runPlayback(opts: {
   let verdict: Verdict = "need_input";
   let summary = "";
   let question: string | undefined;
+  const reader = new TicketReader(brief);
+  let model = llm;
+  const plan = async (page: string) => {
+    if (model) {
+      try {
+        return await nextTurn(model, brief, page, session.results, session.consoleErrors);
+      } catch (e) {
+        // The model is down or out of quota. If nothing has been clicked yet, read the ticket instead.
+        if (session.results.length) throw e;
+        model = undefined;
+      }
+    }
+    return reader.next(page, session.results);
+  };
   try {
     await session.open(brief.targetUrl);
     await onProgress?.({ kind: "started", url: brief.targetUrl });
@@ -121,13 +141,7 @@ export async function runPlayback(opts: {
               summary: `Stopped after ${MAX_ACTIONS} actions without a conclusive result.`,
               question: "Can you add clearer steps to reproduce?",
             }
-          : await nextTurn(
-              llm,
-              brief,
-              await snapshot(page),
-              session.results,
-              session.consoleErrors,
-            );
+          : await plan(await snapshot(page));
       if (turn.kind === "done") {
         verdict = turn.verdict;
         summary = turn.summary;

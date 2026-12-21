@@ -1,6 +1,5 @@
 app:
-  # Replaced by `forge register` on first deploy.
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/3715ce54-c642-4eb8-8e81-aef7496a223c
   runtime:
     name: nodejs24.x
   rovo:

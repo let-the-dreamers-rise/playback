@@ -53,3 +53,14 @@ test("project overview puts each bug at its stage of the loop", () => {
   assert.equal(o.totals.regressionsCaught, 1);
   assert.equal(o.totals.open, 2);
 });
+
+test("code that prints the symptom ranks below the code that caused it", () => {
+  const code = 'const ok = re.test(v);\nif (!ok) { show("Please enter a valid email address"); }\nconst pattern = strict;\n';
+  const run = (from: number, to: number): ScriptCoverage => ({ url: "https://shop.test/a.js", source: code, functions: [{ functionName: "", isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: code.length, count: 0 }, { startOffset: from, endOffset: to, count: 1 }] }] });
+  const at = code.indexOf("{ show");
+  const cause = code.indexOf("const pattern");
+  const bad: ScriptCoverage = { ...run(at, code.indexOf("}") + 1) };
+  bad.functions[0]?.ranges.push({ startOffset: cause, endOffset: code.length, count: 1 });
+  const s = compareCoverage([run(0, 0)], [bad], "https://shop.test", ["Please enter a valid email address"]);
+  assert.deepEqual(s.map((x) => x.line), [3, 2]);
+});

@@ -31,7 +31,7 @@ type LiveRun = {
 const MAX_LIVE = 200;
 
 export function createPanelRouter(opts: {
-  llm: LlmCall;
+  llm?: LlmCall | undefined;
   allowedHosts: string[];
   defaultTargetUrl?: string | undefined;
 }): Router {

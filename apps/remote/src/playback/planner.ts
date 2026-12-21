@@ -101,7 +101,7 @@ export function parseTurn(raw: string): PlannerTurn {
 export type LlmCall = (system: string, prompt: string) => Promise<string>;
 
 // Free tiers: Gemini (GEMINI_API_KEY) or any OpenAI-compatible endpoint (LLM_BASE_URL + LLM_API_KEY, e.g. Groq).
-export function defaultLlm(env: NodeJS.ProcessEnv = process.env): LlmCall {
+export function defaultLlm(env: NodeJS.ProcessEnv = process.env): LlmCall | undefined {
   if (env.GEMINI_API_KEY) {
     const model = env.GEMINI_MODEL ?? "gemini-2.5-flash";
     return async (system, prompt) => {
@@ -167,11 +167,8 @@ export function defaultLlm(env: NodeJS.ProcessEnv = process.env): LlmCall {
       return body.choices?.[0]?.message?.content ?? "";
     };
   }
-  return async () => {
-    throw new Error(
-      "No model configured: set GEMINI_API_KEY (free at aistudio.google.com)",
-    );
-  };
+  // No key: the ticket reader (reader.ts) plans the run from the written steps.
+  return undefined;
 }
 
 export async function nextTurn(

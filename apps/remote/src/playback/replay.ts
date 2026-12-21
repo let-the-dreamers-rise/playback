@@ -27,7 +27,7 @@ export function rebase(url: string, release: string): string {
   const from = new URL(url);
   const to = new URL(release);
   const out = new URL(from.pathname + from.search + from.hash, to.origin);
-  to.searchParams.forEach((v, k) => out.searchParams.set(k, v));
+  for (const [k, v] of to.searchParams) out.searchParams.set(k, v);
   return out.toString();
 }
 

@@ -92,14 +92,13 @@ export async function buildReel(
   const cards = [
     { html: titleCard(release, results), path: join(outDir, "title.png") },
   ];
-  results.forEach((r, i) =>
+  for (const [i, r] of results.entries())
     cards.push({
       html: banner(r, i + 1, results.length),
       path: join(outDir, `banner-${i}.png`),
       height: 92,
       transparent: true,
-    } as never),
-  );
+    } as never);
   cards.push({ html: endCard(results), path: join(outDir, "end.png") });
   await renderPngs(cards);
 
