@@ -85,3 +85,24 @@ test("criteria it cannot read are reported, not passed silently", () => {
 });
 
 test("no key means no model, not a crash", () => assert.equal(defaultLlm({}), undefined));
+
+test("reads past tense, and steps told after the result", () => {
+  const told = readFlow("", "We added three Seats, then clicked Save changes. The seats counter reads 1 when it should be 3.", "https://app.test/", "reproduce");
+  assert.deepEqual(told.steps.map((s) => s.kind === "click" && [s.words.join(" "), s.times]), [["add seat", 3], ["save change", 1]]);
+  const backwards = readFlow("", "The seats counter only says 1 after adding a Seat twice on https://app.test/, should be 2", "https://app.test/", "reproduce");
+  assert.deepEqual(backwards.steps.map((s) => s.kind === "click" && s.times), [2]);
+  assert.deepEqual(backwards.expects.map((e) => e.kind === "swap" && [e.actual, e.value]), [["1", "2"]]);
+});
+
+test("does not lose the first step when the address stands before it", () => {
+  const flow = readFlow("", "On https://app.test/: click Invite member, then click Save changes. Expected: 'Saved'", "https://app.test/", "reproduce");
+  assert.equal(flow.steps.length, 2);
+});
+
+test("words the page showed all along are not proof: it looks for a crash, then asks", () => {
+  const b = brief("Click Save changes. It should say 'Workspace settings'.");
+  const quiet = drive(b, [settings]);
+  assert.deepEqual(quiet.actions.at(-1), { do: "expectNoConsoleErrors" });
+  assert.equal(quiet.done.verdict, "need_input");
+  assert.equal(drive(b, [settings], false).done.verdict, "reproduced");
+});

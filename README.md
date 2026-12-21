@@ -56,6 +56,26 @@ Playback closes that loop inside Jira, where the bug report already lives.
 5. **Release check.** Replays every recorded bug against a release build and attaches one "release
    reel" video with a scorecard.
 
+## Does it work on tickets it has never seen?
+
+We wrote 41 bug reports in the ways people really write them (numbered steps, one-line complaints, "the
+badge says 1 after adding it twice", an email from a customer) and committed the expected verdict of each
+one before running it. No model, one run each. 31 are about the demo store and 10 about
+[TodoMVC](https://github.com/tastejs/todomvc) (React), an open-source app we did not write. Its 2024 build
+drops one-letter todos and shows `&` as `&amp;`; its authors fixed both in May 2026, and Playback reproduces
+them on the old build and says "not reproduced" on the new one.
+
+| | Right | False "Reproduced" |
+|---|---|---|
+| First 31 reports, first run | 26 | 0 (all 5 misses asked for more detail) |
+| 10 new reports after fixing those, first run | 7 | 1 |
+| All 41 after fixing what caused the misses | 41 | 0 |
+
+The first-run rows are the fair ones: we fixed the reader after seeing the misses, so the last row only
+shows that the fixes hold. Reports, expected verdicts and every result are in
+[`apps/remote/bench`](apps/remote/bench); run it with
+`npm run --workspace=apps/remote build && node apps/remote/bench/run.mjs` (about 20 seconds).
+
 ## Where it lives in Jira
 
 | Surface | Module | What you do |
@@ -72,16 +92,16 @@ Playback closes that loop inside Jira, where the bug report already lives.
 - **Technological implementation.** A real browser agent behind Forge Remote with Forge Invocation
   Token checks; deterministic bisect and verify that replay recorded actions without the model;
   line-level fault localisation from V8 coverage diffs; delta-debugged minimal reproductions;
-  generated Playwright tests; ffmpeg video reels; SSRF guard; 82 tests. Not a prompt wrapper: it runs
+  generated Playwright tests; ffmpeg video reels; SSRF guard; 85 tests. Not a prompt wrapper: it runs
   with no model at all, and with one, the model only plans the first reproduction.
 - **Design.** Native UI Kit panel that tells the whole story on the ticket; comments in ADF with clear
   verdicts; a landing page and demo store built for people to try it themselves.
 - **Potential impact.** Every team that hands bugs to coding agents needs proof the fix works where the
   customer saw the bug. Playback turns "cannot reproduce", "who broke it" and "didn't we fix this?"
   into a video on the ticket.
-- **Innovation.** AI test explorers look for new bugs. Playback starts from the bug a customer
-  reported, finds the PR that caused it, and verifies the agent's fix on the PR preview against every
-  bug the project has ever had.
+- **Innovation.** AI test explorers look for new bugs, and reproduction agents stop at "yes, it happens".
+  Playback carries on: it finds the PR and the line that caused the bug, then checks the fix on the PR
+  preview against every bug the project has ever recorded, and says when a fix brings an old one back.
 - **Presentation.** See the demo video on the Devpost page.
 
 ## Try it

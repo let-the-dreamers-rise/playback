@@ -92,7 +92,7 @@ export function readFlow(title: string, raw: string, targetUrl: string, mode: Br
   const text = raw.replace(/https?:\/\/[^\s)>\]"']+/g, (u) => {
     const end = u.match(/[.,;:!?]+$/)?.[0] ?? "";
     return sameApp(u, targetUrl) ? end : u;
-  });
+  }).replace(/^(\s*(?:\d+[.)]|[-*•])?\s*)(?:(?:on|at|in)\s*)?[:,]\s+(?=\S)/gim, "$1");
   const { out, restore, first } = protect(text);
   let sawExpected = false;
   let lastVerb: "add" | "remove" | undefined;
@@ -113,6 +113,8 @@ export function readFlow(title: string, raw: string, targetUrl: string, mode: Br
     if (should?.[1] && should[2] && tokens(should[1]).length) return flow.expects.push({ kind: "value", quote, good, words: tokens(should[1]), value: should[2] });
     const still = good ? s.match(/^(.*?)\b(?:(?:is|are|should be)\s+)?(?:still\s+(?:there|in|on|listed)|stays?|remains?)\b/i) : null;
     if (still?.[1] && tokens(still[1]).length) return flow.expects.push({ kind: "kept", quote, good: true, words: tokens(still[1]) });
+    const listed = good ? s.match(/^(?:(?:the|a|an)\s+)?(.+?)\s+(?:is|are|should be)\s+(?:listed|shown|visible|displayed|found)\b/i) : null;
+    if (listed?.[1] && tokens(listed[1]).length) return flow.expects.push({ kind: "text", quote, good, text: restore(listed[1]) });
     const gone = s.match(/^(.*?)\b(?:disappears|vanishes|is gone|goes away|is (?:also )?removed|is lost)\b/i);
     if (gone?.[1] && !good) return flow.expects.push({ kind: "kept", quote, good: true, words: tokens(gone[1]) });
     // "total $49.70", "$6.50 shipping", "a discount of $7.20". Percentages describe the rule, not the page.
@@ -202,7 +204,7 @@ export function readFlow(title: string, raw: string, targetUrl: string, mode: Br
       if (/\b(?:should|must|expected)\b/i.test(sentence) && !VERBS.some(([re]) => re.test(sentence))) {
         if (flow.steps.length) {
           sawExpected = true;
-          outcome(sentence.replace(/[.!?]+$/, ""), true);
+          outcome(sentence.replace(/^\s*expected(?: result| behaviou?r)?\s*:\s*/i, "").replace(/[.!?]+$/, ""), true);
         }
         continue;
       }
@@ -276,6 +278,8 @@ export class TicketReader {
   private flow = -1;
   private initial: Set<string> | undefined;
   private seen: El[] = [];
+  private pages: string[] = [];
+  private alreadyThere: string | undefined;
 
   constructor(private readonly brief: Brief) {
     const { mode, targetUrl } = brief;
@@ -293,6 +297,7 @@ export class TicketReader {
 
   next(snapshot: string, results: StepResult[]): PlannerTurn {
     const els = parseSnapshot(snapshot);
+    this.pages.push(snapshot.toLowerCase());
     this.initial ??= new Set(els.map((e) => `${e.role}|${e.name}`));
     this.seen.push(...els.filter((e) => !this.seen.some((s) => s.role === e.role && s.name === e.name)));
     const last = results.at(-1);
@@ -358,6 +363,11 @@ export class TicketReader {
       case "console":
         return { do: "expectNoConsoleErrors" };
       case "text":
+        // Words the page showed all along prove nothing after the steps, so look for a crash instead.
+        if (e.good && this.brief.mode === "reproduce" && this.pages.every((p) => p.includes(e.text.toLowerCase()))) {
+          this.alreadyThere = e.text;
+          return { do: "expectNoConsoleErrors" };
+        }
         return e.good ? { do: "expectVisible", text: e.text } : { do: "expectHidden", text: e.text };
       case "value": {
         const el = findReadout(els, e.words);
@@ -386,6 +396,8 @@ export class TicketReader {
     const checks = results.filter((r) => r.action.do.startsWith("expect"));
     if (!checks.length) return this.ask("Playback followed the steps but found nothing on the page to check.", 'What should happen after the last step? For example: "Expected: total $49.70".');
     const failed = checks.filter((r) => !r.ok);
+    if (!failed.length && this.alreadyThere)
+      return this.ask(`The page already said "${this.alreadyThere}" before the first step, so seeing it afterwards proves nothing.`, "Where should the message appear, or what else should change?");
     const say = (r: StepResult) => {
       const a = r.action;
       const what = "name" in a && a.name ? a.name : "The page";
