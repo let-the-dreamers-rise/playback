@@ -48,15 +48,15 @@ const FIELD_FOR = {
   search: ["search", "find", "query"],
 };
 const VERBS: [RegExp, "add" | "remove" | "fill" | "search" | "signup" | "apply" | "click" | "press" | "open"][] = [
-  [/^(?:sign(?:ing)?[ -]?up|subscrib(?:e|ing)|register(?:ing)?)\b/i, "signup"],
-  [/^add(?:ing)?\b/i, "add"],
-  [/^(?:remov(?:e|ing)|delet(?:e|ing))\b/i, "remove"],
-  [/^(?:enter(?:ing)?|typ(?:e|ing)|fill(?:ing)?(?: in| out)?|put(?:ting)?|input(?:ting)?)\b/i, "fill"],
-  [/^search(?:ing)?\b/i, "search"],
-  [/^(?:appl(?:y|ying)|us(?:e|ing)|redeem(?:ing)?)\b/i, "apply"],
-  [/^(?:press(?:ing)?|hit(?:ting)?)\b/i, "press"],
-  [/^(?:click(?:ing)?|tap(?:ping)?|select(?:ing)?|choos(?:e|ing)|submit(?:ting)?)(?: on)?\b/i, "click"],
-  [/^(?:open(?:ing)?|go(?:ing)? to|visit(?:ing)?|navigat(?:e|ing) to)\b/i, "open"],
+  [/^(?:sign(?:ing|ed)?[ -]?up|subscrib(?:ed?|ing)|register(?:ing|ed)?)\b/i, "signup"],
+  [/^add(?:ing|ed)?\b/i, "add"],
+  [/^(?:remov(?:ed?|ing)|delet(?:ed?|ing))\b/i, "remove"],
+  [/^(?:enter(?:ing|ed)?|typ(?:ed?|ing)|fill(?:ing|ed)?(?: in| out)?|put(?:ting)?|input(?:ting)?)\b/i, "fill"],
+  [/^search(?:ing|ed)?\b/i, "search"],
+  [/^(?:appl(?:y|ying|ied)|us(?:ed?|ing)|redeem(?:ing|ed)?)\b/i, "apply"],
+  [/^(?:press(?:ing|ed)?|hit(?:ting)?)\b/i, "press"],
+  [/^(?:click(?:ing|ed)?|tap(?:ping|ped)?|select(?:ing|ed)?|choos(?:e|ing)|chose|submit(?:ting|ted)?)(?: on)?\b/i, "click"],
+  [/^(?:open(?:ing|ed)?|(?:go(?:ing)?|went) to|visit(?:ing|ed)?|navigat(?:ed?|ing) to)\b/i, "open"],
 ];
 const OUTCOME = /\b(?:still\s+)?(?:says|shows|displays|gives|returns|charges|reads|shows up as|becomes|throws)\b/i;
 const VALUE = /-?[$€£₹]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?%?/g;
@@ -78,6 +78,13 @@ function quantity(s: string): { times: number; rest: string } {
   const q = s.match(/^\s*(\d|two|three|four|five|six)\s+(?=[a-z])/i);
   if (q) return { times: NUMBER_WORDS[(q[1] ?? "").toLowerCase()] ?? Number(q[1]), rest: s.slice(q[0].length) };
   return { times: 1, rest: s };
+}
+
+// "The badge says 1 after adding the mug twice, should be 2" is told backwards: put the steps first.
+function stepsFirst(sentence: string): string {
+  const m = sentence.match(/^(.+?)\s+after\s+([a-z]+ing\b.+?)(?:,?\s+(?:but |and )?(?:it )?should (?:be|say|show) (\S+?))?[.!?]*$/i);
+  if (!m?.[1] || !m[2] || !OUTCOME.test(m[1]) || !VERBS.some(([re]) => re.test(m[2] ?? ""))) return sentence;
+  return `${m[2]}, ${m[1]}${m[3] ? ` instead of ${m[3]}` : ""}`;
 }
 
 export function readFlow(title: string, raw: string, targetUrl: string, mode: Brief["mode"]): Flow {
@@ -104,6 +111,8 @@ export function readFlow(title: string, raw: string, targetUrl: string, mode: Br
     if (pair?.[1] && pair[2]) return flow.expects.push({ kind: "value", quote, good, words: tokens(pair[1].replace(OUTCOME, " ")), value: pair[2].trim().replace(/\.$/, "") });
     const should = s.match(/^(.*?)\b(?:should|must)\s+(?:be|show|say|read|equal|become)\s+([A-Z0-9][\w%.-]*(?:\s[\w%.-]+){0,2})$/);
     if (should?.[1] && should[2] && tokens(should[1]).length) return flow.expects.push({ kind: "value", quote, good, words: tokens(should[1]), value: should[2] });
+    const still = good ? s.match(/^(.*?)\b(?:(?:is|are|should be)\s+)?(?:still\s+(?:there|in|on|listed)|stays?|remains?)\b/i) : null;
+    if (still?.[1] && tokens(still[1]).length) return flow.expects.push({ kind: "kept", quote, good: true, words: tokens(still[1]) });
     const gone = s.match(/^(.*?)\b(?:disappears|vanishes|is gone|goes away|is (?:also )?removed|is lost)\b/i);
     if (gone?.[1] && !good) return flow.expects.push({ kind: "kept", quote, good: true, words: tokens(gone[1]) });
     // "total $49.70", "$6.50 shipping", "a discount of $7.20". Percentages describe the rule, not the page.
@@ -165,7 +174,7 @@ export function readFlow(title: string, raw: string, targetUrl: string, mode: Br
       return true;
     }
     if (verb === "signup" || verb === "fill") return false;
-    const { times, rest: object } = quantity(rest.replace(/\bwith (?:nothing|an empty|no items?)\b.*$/i, ""));
+    const { times, rest: object } = quantity(rest.replace(/\b(?:with (?:nothing|an empty|no items?)|without)\b.*$/i, ""));
     const words = tokens(restore(object));
     const label = restore(object).trim();
     if (verb === "apply") flow.steps.push({ kind: "click", quote, label: `apply ${label}`, times: 1, words: ["apply", ...words] });
@@ -188,7 +197,8 @@ export function readFlow(title: string, raw: string, targetUrl: string, mode: Br
       if (!sawExpected) outcome(clean.replace(/^actual(?: result| behaviou?r)?\s*:?\s*/i, ""), false);
       continue;
     }
-    for (const sentence of clean.split(/(?<=[.!?])\s+/)) {
+    for (const written of clean.split(/(?<=[.!?])\s+/)) {
+      const sentence = stepsFirst(written);
       if (/\b(?:should|must|expected)\b/i.test(sentence) && !VERBS.some(([re]) => re.test(sentence))) {
         if (flow.steps.length) {
           sawExpected = true;

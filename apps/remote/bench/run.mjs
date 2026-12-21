@@ -47,5 +47,5 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 rows.sort((a, b) => a.id.localeCompare(b.id));
 for (const r of rows) console.log(`${r.right ? "right" : "WRONG"} ${r.id} ${r.got.padEnd(15)} ${r.summary}${r.right ? "" : ` | wanted ${r.expect} | ${r.says} | ${r.steps.join("; ")}`}`);
 console.log(`${rows.filter((r) => r.right).length} of ${rows.length} right, ${rows.filter((r) => r.got === "reproduced" && r.expect !== "reproduced").length} false "Reproduced"`);
-if (!only) writeFileSync(join(here, "results.json"), `${JSON.stringify(rows, null, 1)}\n`);
+if (!only) writeFileSync(join(here, "results-latest.json"), `${JSON.stringify(rows, null, 1)}\n`);
 for (const s of Object.values(servers)) s.close();
