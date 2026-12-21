@@ -13,17 +13,23 @@ const here = import.meta.dirname;
 const only = process.argv[2]?.split(",");
 const reports = JSON.parse(readFileSync(join(here, "reports.json"), "utf8")).filter((r) => !only || only.includes(r.id));
 
-// TodoMVC (React) is an open-source app we did not write, pinned to one commit.
-const TODO = "https://raw.githubusercontent.com/tastejs/todomvc/ff43b02e59dfa604386bb382034b2cd07c2bcd8a/examples/react/dist";
-const todoFiles = Object.fromEntries(
-  await Promise.all(["index.html", "app.bundle.js", "app.css", "base.js"].map(async (f) => [f, await (await fetch(`${TODO}/${f}`)).text()])),
-);
+// TodoMVC (React) is an open-source app we did not write. The 2024 build drops one-letter todos and
+// shows "&" as "&amp;"; its authors fixed both in May 2026, so the same reports run on both builds.
+const todo = async (sha) =>
+  Object.fromEntries(
+    await Promise.all(
+      ["index.html", "app.bundle.js", "app.css", "base.js"].map(async (f) => [f, await (await fetch(`https://raw.githubusercontent.com/tastejs/todomvc/${sha}/examples/react/dist/${f}`)).text()]),
+    ),
+  );
+const [todoOld, todoFixed] = await Promise.all([todo("6b217afbf549c7fbb138e6bad3d40309cc000ae8"), todo("1f2bd7f0a1fa8c602284451d282c3821d0d96aec")]);
+const files = (set) => (q, r) => { const f = q.url.replace(/[?#].*/, "").slice(1) || "index.html"; r.setHeader("content-type", type(f)); r.end(set[f] ?? ""); };
 const type = (f) => (f.endsWith(".js") ? "text/javascript" : f.endsWith(".css") ? "text/css" : "text/html");
 const shop = readFileSync(join(here, "../../demo-shop/index.html"));
 const serve = (body) => new Promise((ok) => { const s = createServer(body).listen(0, () => ok(s)); });
 const servers = {
   shop: await serve((_q, r) => { r.setHeader("content-type", "text/html"); r.end(shop); }),
-  todomvc: await serve((q, r) => { const f = q.url.replace(/[?#].*/, "").slice(1) || "index.html"; r.setHeader("content-type", type(f)); r.end(todoFiles[f] ?? ""); }),
+  todomvc: await serve(files(todoOld)),
+  "todomvc-fixed": await serve(files(todoFixed)),
 };
 
 const rows = [];
