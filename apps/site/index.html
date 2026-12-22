@@ -382,7 +382,7 @@ footer a:hover{color:var(--bone)}
         <span class="k"><b style="background:var(--red)">1</b>REPRODUCE</span>
         <h3>A real browser follows the report.</h3>
         <p>Playback reads the ticket, its comments and linked pages, opens your app in Chromium and works through it like a tester. It records every step and keeps the failing assertion.</p>
-        <ul><li>Video and screenshots attached to the ticket</li><li>A Playwright test that fails until the bug is fixed</li><li>Asks you for a URL instead of guessing</li></ul>
+        <ul><li>Video and screenshots attached to the ticket</li><li>A Playwright test that fails until the bug is fixed</li><li>Reads the steps as written, no model needed, and asks instead of guessing</li></ul>
       </div>
       <div class="ls" data-step="1">
         <span class="k"><b style="background:var(--amber)">2</b>BISECT</span>
@@ -489,9 +489,9 @@ const discount = fixed(<span class="s">"coupon"</span>) ? subtotal * couponPct /
 <section>
   <div class="wrap nums">
     <div class="num reveal"><div class="v" data-count="3.1">0<small>s</small></div><p>to reproduce the demo coupon bug in Chromium</p></div>
-    <div class="num reveal d1"><div class="v" data-count="1">0<small>line</small></div><p>pointed at inside the culprit PR, from 12 commits in 5 runs</p></div>
+    <div class="num reveal d1"><div class="v" data-count="7">0<small>of 7</small></div><p>demo bugs traced to the right commit and the right line</p></div>
     <div class="num reveal d2"><div class="v" data-count="10">0<small>s</small></div><p>to check a fix PR against every recorded bug</p></div>
-    <div class="num reveal d3"><div class="v" data-count="0">0<small>LLM calls</small></div><p>during bisect and verify: replays are deterministic</p></div>
+    <div class="num reveal d3"><div class="v" data-count="0">0<small>LLM calls</small></div><p>needed, from the first reproduction to the verdict</p></div>
   </div>
 </section>
 

@@ -29,7 +29,11 @@ Playback closes that loop inside Jira, where the bug report already lives.
 1. **Reproduce.** Reads the work item (description, acceptance criteria, comments, linked pages), opens
    the app in Chromium, works through it step by step and asserts what *should* happen. It attaches a
    video and screenshots and generates a Playwright test that fails until the bug is fixed. If it
-   needs a URL it asks instead of guessing.
+   needs a URL, a step or an expected result, it asks instead of guessing.
+   **No model needed.** A ticket reader turns the written steps and expectations into browser actions
+   and grounds each one in the live accessibility tree ("says 1 instead of 3" becomes a check that the
+   cart badge shows 3). A model can be plugged in for free-form reports; if it is down, the reader
+   takes over.
 2. **Bisect.** Replays the recorded steps on per-commit preview builds and binary-searches history to
    name the culprit commit and PR (Bitbucket Cloud or a commit list). No model in this loop, so it is
    deterministic. Builds that fail to load count as "skip", never as "bad". The PR is linked on the
@@ -37,8 +41,9 @@ Playback closes that loop inside Jira, where the bug report already lives.
    **Then it goes to the line.** Playback replays the same steps on the last good and first bad
    builds with V8 block coverage on and diffs what ran: code that executed only on the bad build
    during the failing steps is the bug (differential spectrum-based fault localisation; when the two
-   builds ship different source, changed lines that ran rank first). On the demo store it points at
-   `index.html:168  : subtotal * couponPct / 10` in about 2.5 s. It also cuts the reproduction to the
+   builds ship different source, changed lines that ran rank first). On the demo store it names
+   the right commit and the right line for all 7 bugs, for example
+   `index.html:168  : subtotal * couponPct / 10`. It also cuts the reproduction to the
    steps that matter with Zeller's delta debugging (ddmin), where every candidate must still fail on
    the bad build *and* pass on the good one.
 3. **Hand off.** Posts a fix brief: failing steps, the culprit diff to read first, and the test that
@@ -50,6 +55,26 @@ Playback closes that loop inside Jira, where the bug report already lives.
    bug)**, each with a video.
 5. **Release check.** Replays every recorded bug against a release build and attaches one "release
    reel" video with a scorecard.
+
+## Does it work on tickets it has never seen?
+
+We wrote 41 bug reports in the ways people really write them (numbered steps, one-line complaints, "the
+badge says 1 after adding it twice", an email from a customer) and committed the expected verdict of each
+one before running it. No model, one run each. 31 are about the demo store and 10 about
+[TodoMVC](https://github.com/tastejs/todomvc) (React), an open-source app we did not write. Its 2024 build
+drops one-letter todos and shows `&` as `&amp;`; its authors fixed both in May 2026, and Playback reproduces
+them on the old build and says "not reproduced" on the new one.
+
+| | Right | False "Reproduced" |
+|---|---|---|
+| First 31 reports, first run | 26 | 0 (all 5 misses asked for more detail) |
+| 10 new reports after fixing those, first run | 7 | 1 |
+| All 41 after fixing what caused the misses | 41 | 0 |
+
+The first-run rows are the fair ones: we fixed the reader after seeing the misses, so the last row only
+shows that the fixes hold. Reports, expected verdicts and every result are in
+[`apps/remote/bench`](apps/remote/bench); run it with
+`npm run --workspace=apps/remote build && node apps/remote/bench/run.mjs` (about 20 seconds).
 
 ## Where it lives in Jira
 
@@ -67,16 +92,16 @@ Playback closes that loop inside Jira, where the bug report already lives.
 - **Technological implementation.** A real browser agent behind Forge Remote with Forge Invocation
   Token checks; deterministic bisect and verify that replay recorded actions without the model;
   line-level fault localisation from V8 coverage diffs; delta-debugged minimal reproductions;
-  generated Playwright tests; ffmpeg video reels; SSRF guard; 73 tests. Not a prompt wrapper: the
-  model only plans the first reproduction, everything after is replay.
+  generated Playwright tests; ffmpeg video reels; SSRF guard; 85 tests. Not a prompt wrapper: it runs
+  with no model at all, and with one, the model only plans the first reproduction.
 - **Design.** Native UI Kit panel that tells the whole story on the ticket; comments in ADF with clear
   verdicts; a landing page and demo store built for people to try it themselves.
 - **Potential impact.** Every team that hands bugs to coding agents needs proof the fix works where the
   customer saw the bug. Playback turns "cannot reproduce", "who broke it" and "didn't we fix this?"
   into a video on the ticket.
-- **Innovation.** AI test explorers look for new bugs. Playback starts from the bug a customer
-  reported, finds the PR that caused it, and verifies the agent's fix on the PR preview against every
-  bug the project has ever had.
+- **Innovation.** AI test explorers look for new bugs, and reproduction agents stop at "yes, it happens".
+  Playback carries on: it finds the PR and the line that caused the bug, then checks the fix on the PR
+  preview against every bug the project has ever recorded, and says when a fix brings an old one back.
 - **Presentation.** See the demo video on the Devpost page.
 
 ## Try it
@@ -85,18 +110,23 @@ Playback closes that loop inside Jira, where the bug report already lives.
    bugs. `?release=next` loads a build with all of them fixed, `?fix=coupon` fixes one,
    `?break=shipping` puts one back (a careless fix PR), `?build=<sha>` loads the store as it was at a
    commit (for bisect).
-2. Install Playback on your Jira site (link on the landing page), create a bug that points at the demo
-   store, and assign it to Playback.
+2. Install Playback on your Jira site (link on the landing page).
+3. Open any work item, find the **Playback** panel and press **Run on the Harbor & Pine demo store**. On
+   a work item with no steps it runs the store's sample coupon bug and says so. In about 30 seconds you
+   get the video, the culprit commit, the line and a Playwright test.
+4. Or write your own: "On <demo store URL>, click Add to cart on the Stoneware Mug three times. The cart
+   badge in the header says 1 instead of 3."
 
 ## Run it yourself
 
 ```bash
 npm ci
 npm run --workspace=apps/remote build
-SCENARIO_DIRECTORY=apps/scenarios FORGE_APP_ID=<your app id> \
-LLM_BASE_URL=https://api.mistral.ai/v1 LLM_API_KEY=... LLM_MODEL=mistral-medium-latest \
-node apps/remote/dist/index.js
+SCENARIO_DIRECTORY=apps/scenarios FORGE_APP_ID=<your app id> node apps/remote/dist/index.js
 ```
+
+Optional: set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` (any OpenAI-compatible endpoint) to plan
+free-form reports with a model.
 
 - Hosting: `modal deploy deploy/modal_app.py` (one container: agent, panel API, browser runner,
   landing page, demo store). A `Dockerfile` is included for any container host.

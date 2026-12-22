@@ -93,7 +93,7 @@ export function changedLines(good: string, bad: string): Set<number> {
   return out;
 }
 
-export function compareCoverage(good: ScriptCoverage[], bad: ScriptCoverage[], appOrigin?: string): Suspect[] {
+export function compareCoverage(good: ScriptCoverage[], bad: ScriptCoverage[], appOrigin?: string, symptoms: string[] = []): Suspect[] {
   const goodBy = new Map(good.map((s) => [keyOf(s.url), s]));
   const suspects: Suspect[] = [];
   for (const b of bad) {
@@ -112,13 +112,19 @@ export function compareCoverage(good: ScriptCoverage[], bad: ScriptCoverage[], a
       let i = 0;
       while (i < src.length) {
         if (bm[i] && !gm[i]) {
-          const start = i;
+          let start = i;
           while (i < src.length && bm[i] && !gm[i]) i++;
+          // Point at the code, not at a comment above it.
+          for (let c = src.slice(start, i).match(/^\s*\/\/[^\n]*\n/); c; c = src.slice(start, i).match(/^\s*\/\/[^\n]*\n/)) start += c[0].length;
           const span = src.slice(start, i).trim();
-          if (span.replace(/[\s;{}()]/g, "").length < 3) continue;
+          const solid = span.replace(/[\s;{}()]/g, "").length;
+          if (!solid) continue;
           const line = lineOf(starts, start + (src.slice(start, i).length - src.slice(start, i).trimStart().length));
           const prev = hits.get(line);
-          const score = 10 + Math.min(span.length, 80) / 80;
+          // Code that prints the reported message is where the bug shows, not where it starts, and a
+          // one-character range (": 0") is weak evidence on its own: both rank below the rest.
+          const shows = symptoms.some((t) => t.length > 3 && span.includes(t));
+          const score = (shows ? 6 : solid < 3 ? 8 : 10) + Math.min(span.length, 80) / 80;
           if (!prev || prev.score < score) hits.set(line, { span: span.slice(0, 160), score, changed: false });
         } else i++;
       }
@@ -171,7 +177,7 @@ export async function localize(opts: { goodUrl: string; badUrl: string; actions:
     covered(opts.badUrl, opts.actions, `${opts.outDir}/bad`),
   ]);
   const origin = new URL(opts.badUrl).origin;
-  const suspects = compareCoverage(g.cov, b.cov, origin);
+  const suspects = compareCoverage(g.cov, b.cov, origin, opts.actions.flatMap((a) => (a.do === "expectHidden" ? [a.text] : a.do === "expectNotText" ? [a.contains] : [])));
   // Inline <script> lines count from the script's start: shift them to lines of the HTML page.
   const html = await fetch(opts.badUrl)
     .then((r) => (r.ok && /html/.test(r.headers.get("content-type") ?? "") ? r.text() : ""))

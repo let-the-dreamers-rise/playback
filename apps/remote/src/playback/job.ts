@@ -25,6 +25,7 @@ import { localize, type Suspect } from "./localize.js";
 import { ddmin, pairCheck, replayCheck } from "./minimize.js";
 import { rebase } from "./replay.js";
 import { BrowserSession } from "./browser.js";
+import { sameApp, TicketReader } from "./reader.js";
 import {
   describeAction,
   type PlaybackOutcome,
@@ -71,7 +72,7 @@ export type StoredRun = {
 export type JobInput = {
   creds?: JiraCreds | undefined;
   fetchImpl?: typeof fetch | undefined;
-  llm: LlmCall;
+  llm?: LlmCall | undefined;
   allowedHosts: string[];
   defaultTargetUrl?: string | undefined;
   // Fallback when there are no Jira credentials (tests, local runs): fields as Jira sent them.
@@ -97,7 +98,19 @@ export type JobResult =
       stored: StoredRun;
     };
 
+// The demo store's coupon bug, in the words of its seed ticket (apps/demo-shop/seed-issues.json).
+const SAMPLE_BUG =
+  "Steps to reproduce:\n1. Add the Pour-over Kettle to the cart\n2. Enter coupon SAVE10 and apply it\n\nExpected: 10% off, total $49.70";
+
 const URL_RE = /https?:\/\/[^\s)>\]"']+/g;
+
+function sameOrigin(url: string, template: string): boolean {
+  try {
+    return new URL(url).origin === new URL(template.replace(/\{(?:sha|short)\}/g, "0")).origin;
+  } catch {
+    return false;
+  }
+}
 
 export function pickTargetUrl(
   texts: string[],
@@ -278,6 +291,14 @@ export async function runJob(input: JobInput): Promise<JobResult> {
   input.onStatus?.(
     `${brief.mode === "reproduce" ? "Reproducing" : "Verifying"} ${issue.key} on ${new URL(targetUrl).host}…`,
   );
+  // First run on an empty ticket: show the loop on the demo store's own sample bug, and say so.
+  const demo = input.defaultTargetUrl;
+  const sample = !!demo && !!input.urlOverride && sameApp(targetUrl, demo) && !new TicketReader(brief).flows.length;
+  if (sample) {
+    brief.mode = "reproduce";
+    brief.description = SAMPLE_BUG;
+    input.onStatus?.("This work item has no steps yet, so Playback is running the demo store's sample coupon bug…");
+  }
   const outcome = await runPlayback({
     brief,
     llm: input.llm,
@@ -293,6 +314,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
     },
   });
 
+  if (sample) outcome.summary = `Sample run, because this work item has no steps yet: Playback used the demo store's coupon bug. ${outcome.summary}`;
   let names: string[] = [];
   if (jira && !input.isCanceled?.()) {
     input.onStatus?.("Attaching the recording to the work item…");
@@ -323,6 +345,8 @@ export async function runJob(input: JobInput): Promise<JobResult> {
   let found: (Extract<BisectResult, { kind: "found" }> & { suspects?: Suspect[] | undefined }) | undefined;
   if (
     input.bisect &&
+    // The per-commit builds belong to one app: never replay another app's steps on them.
+    (!demo || sameOrigin(targetUrl, demo) || sameOrigin(targetUrl, input.bisect.urlTemplate)) &&
     outcome.verdict === "reproduced" &&
     !input.isCanceled?.()
   ) {

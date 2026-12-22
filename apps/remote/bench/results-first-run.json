@@ -1,0 +1,394 @@
+[
+ {
+  "id": "S01",
+  "app": "shop",
+  "summary": "WELCOME15 takes off far too much",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"$7.20\" should be on the page but is not.",
+  "steps": [
+   "ok Click \"Add Pour-over Kettle to cart\"",
+   "ok Type \"WELCOME15\" into \"Coupon\"",
+   "ok Click \"Apply coupon\"",
+   "FAIL Check \"$7.20\" is visible"
+  ]
+ },
+ {
+  "id": "S02",
+  "app": "shop",
+  "summary": "Shipping on the serving board",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "Shipping should show Free but shows $6.50.",
+  "steps": [
+   "ok Click \"Add Walnut Serving Board to cart\"",
+   "FAIL Check \"Shipping\" shows \"Free\""
+  ]
+ },
+ {
+  "id": "S03",
+  "app": "shop",
+  "summary": "Badge is wrong",
+  "expect": "reproduced",
+  "got": "need_input",
+  "right": false,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S04",
+  "app": "shop",
+  "summary": "Wrong line removed",
+  "expect": "reproduced",
+  "got": "need_input",
+  "right": false,
+  "says": "The work item has steps but no expected result Playback can check. What should happen after the last step? For example: \"Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S05",
+  "app": "shop",
+  "summary": "Search can't find candles",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"Cedar Candle is listed\" should be on the page but is not.",
+  "steps": [
+   "ok Type \"candle\" into \"Search products\"",
+   "ok Click \"Search\"",
+   "FAIL Check \"Cedar Candle is listed\" is visible"
+  ]
+ },
+ {
+  "id": "S06",
+  "app": "shop",
+  "summary": "Nothing happens on checkout",
+  "expect": "reproduced",
+  "got": "need_input",
+  "right": false,
+  "says": "Playback could not find \"the Checkout button without adding anything first\" on the page (step: \"Click the Checkout button without adding anything first\"). What is this control called on the page, or which page is it on?",
+  "steps": []
+ },
+ {
+  "id": "S07",
+  "app": "shop",
+  "summary": "My address is refused",
+  "expect": "reproduced",
+  "got": "need_input",
+  "right": false,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S08",
+  "app": "shop",
+  "summary": "Searching in capitals finds nothing",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"Wool Throw\" should be on the page but is not.",
+  "steps": [
+   "ok Type \"WOOL\" into \"Search products\"",
+   "ok Click \"Search\"",
+   "FAIL Check \"Wool Throw\" is visible"
+  ]
+ },
+ {
+  "id": "S09",
+  "app": "shop",
+  "summary": "cart badge",
+  "expect": "reproduced",
+  "got": "need_input",
+  "right": false,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S10",
+  "app": "shop",
+  "summary": "Total is wrong with two items and a coupon",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "Order total should show $63.00 but shows $6.50.",
+  "steps": [
+   "ok Click \"Add Cedar Candle to cart\"",
+   "ok Click \"Add Pour-over Kettle to cart\"",
+   "ok Type \"SAVE10\" into \"Coupon\"",
+   "ok Click \"Apply coupon\"",
+   "FAIL Check \"Order total\" shows \"$63.00\""
+  ]
+ },
+ {
+  "id": "S11",
+  "app": "shop",
+  "summary": "Badge ignores the quantity box",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"the cart badge should be 4\" should be on the page but is not.",
+  "steps": [
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "FAIL Check \"the cart badge should be 4\" is visible"
+  ]
+ },
+ {
+  "id": "S12",
+  "app": "shop",
+  "summary": "SAVE10 is rejected",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "ok Type \"SAVE10\" into \"Coupon\"",
+   "ok Click \"Apply coupon\"",
+   "ok Check \"That coupon code isn't valid.\" is not shown"
+  ]
+ },
+ {
+  "id": "S13",
+  "app": "shop",
+  "summary": "Charged shipping on a $64 order",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Add Wool Throw to cart\"",
+   "ok Check \"Shipping\" no longer shows \"$6.50\""
+  ]
+ },
+ {
+  "id": "S14",
+  "app": "shop",
+  "summary": "Subtotal does not add up",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "ok Check \"$36.00\" is visible"
+  ]
+ },
+ {
+  "id": "S15",
+  "app": "shop",
+  "summary": "Search is dead",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"Mug\" into \"Search products\"",
+   "ok Click \"Search\"",
+   "ok Check \"No products match your search\" is not shown"
+  ]
+ },
+ {
+  "id": "S16",
+  "app": "shop",
+  "summary": "Cannot subscribe",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"sam@example.com\" into \"Email\"",
+   "ok Click \"Subscribe\"",
+   "ok Check \"Please enter a valid email address\" is not shown"
+  ]
+ },
+ {
+  "id": "S17",
+  "app": "shop",
+  "summary": "Order button does nothing",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Add Pothos in Clay Pot to cart\"",
+   "ok Click \"Checkout\"",
+   "ok Check \"Order placed!\" is visible"
+  ]
+ },
+ {
+  "id": "S18",
+  "app": "shop",
+  "summary": "Cart not empty after removing the only item",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Add Cedar Candle to cart\"",
+   "ok Click \"Remove Cedar Candle\"",
+   "ok Check \"Your cart is empty.\" is visible"
+  ]
+ },
+ {
+  "id": "S19",
+  "app": "shop",
+  "summary": "No message for a wrong code",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"FREESHIP\" into \"Coupon\"",
+   "ok Click \"Apply coupon\"",
+   "ok Check \"That coupon code isn't valid.\" is visible"
+  ]
+ },
+ {
+  "id": "S20",
+  "app": "shop",
+  "summary": "Store looks odd on my phone",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S21",
+  "app": "shop",
+  "summary": "Cart issue",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "The work item has steps but no expected result Playback can check. What should happen after the last step? For example: \"Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S22",
+  "app": "shop",
+  "summary": "Save for later is broken",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "Playback could not find \"Save for later on the Stoneware Mug\" on the page (step: \"click Save for later on the Stoneware Mug\"). What is this control called on the page, or which page is it on?",
+  "steps": []
+ },
+ {
+  "id": "S23",
+  "app": "shop",
+  "summary": "Checkout fails sometimes",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "T01",
+  "app": "todomvc",
+  "summary": "One-letter todos are dropped",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"1 item left\" should be on the page but is not.",
+  "steps": [
+   "ok Type \"X\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "FAIL Check \"1 item left\" is visible"
+  ]
+ },
+ {
+  "id": "T02",
+  "app": "todomvc",
+  "summary": "Ampersand is mangled",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"Tom & Jerry\" should be on the page but is not.",
+  "steps": [
+   "ok Type \"Tom & Jerry\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "FAIL Check \"Tom & Jerry\" is visible"
+  ]
+ },
+ {
+  "id": "T03",
+  "app": "todomvc",
+  "summary": "Counter starts at 2",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"Buy milk\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "ok Check \"1 item left\" is visible"
+  ]
+ },
+ {
+  "id": "T04",
+  "app": "todomvc",
+  "summary": "Active filter hides open todos",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"Walk the dog\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "ok Click \"Active\"",
+   "ok Check \"Walk the dog\" is visible"
+  ]
+ },
+ {
+  "id": "T05",
+  "app": "todomvc",
+  "summary": "Can't export my list",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "Playback could not find \"Export list\" on the page (step: \"click Export list\"). What is this control called on the page, or which page is it on?",
+  "steps": []
+ },
+ {
+  "id": "T06",
+  "app": "todomvc",
+  "summary": "Todos vanish",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "T07",
+  "app": "todomvc-fixed",
+  "summary": "One-letter todos are dropped",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"X\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "ok Check \"1 item left\" is visible"
+  ]
+ },
+ {
+  "id": "T08",
+  "app": "todomvc-fixed",
+  "summary": "Ampersand is mangled",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"Tom & Jerry\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "ok Check \"Tom & Jerry\" is visible"
+  ]
+ }
+]

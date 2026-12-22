@@ -37,6 +37,16 @@ export type Action =
       text?: string | undefined;
       why?: string | undefined;
     }
+  // The reported symptom must be gone: for tickets that only say what goes wrong.
+  | {
+      do: "expectNotText";
+      role?: string | undefined;
+      name?: string | undefined;
+      text?: string | undefined;
+      contains: string;
+      why?: string | undefined;
+    }
+  | { do: "expectHidden"; text: string; why?: string | undefined }
   | { do: "expectNoConsoleErrors"; why?: string | undefined };
 
 export type ScriptCoverage = {
@@ -191,6 +201,24 @@ export class BrowserSession {
           ok = await locate(page, a).isVisible();
           observed = ok ? "visible" : "not visible";
           this.test.push(`  await expect(${locSource(a)}).toBeVisible();`);
+          break;
+        case "expectNotText": {
+          const seen = (
+            await locate(page, a).innerText({ timeout: 6000 })
+          ).trim();
+          observed = seen;
+          ok = !seen.includes(a.contains);
+          this.test.push(
+            `  await expect(${locSource(a)}).not.toContainText(${JSON.stringify(a.contains)});`,
+          );
+          break;
+        }
+        case "expectHidden":
+          ok = !(await page.getByText(a.text, { exact: false }).first().isVisible());
+          observed = ok ? "not shown" : a.text;
+          this.test.push(
+            `  await expect(page.getByText(${JSON.stringify(a.text)}).first()).toBeHidden();`,
+          );
           break;
         case "expectNoConsoleErrors":
           await page.waitForTimeout(300);

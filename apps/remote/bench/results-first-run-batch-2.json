@@ -1,0 +1,137 @@
+[
+ {
+  "id": "S24",
+  "app": "shop",
+  "summary": "Badge counts lines",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "Cart items should show 3 but shows Cart1.",
+  "steps": [
+   "ok Click \"Add Pothos in Clay Pot to cart\"",
+   "ok Click \"Add Pothos in Clay Pot to cart\"",
+   "ok Click \"Add Pothos in Clay Pot to cart\"",
+   "FAIL Check \"Cart items\" shows \"3\""
+  ]
+ },
+ {
+  "id": "S25",
+  "app": "shop",
+  "summary": "Wrong item deleted",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"Quantity of Cedar Candle\" should be on the page but is not.",
+  "steps": [
+   "ok Click \"Add Cedar Candle to cart\"",
+   "ok Click \"Add Walnut Serving Board to cart\"",
+   "ok Click \"Remove Walnut Serving Board\"",
+   "FAIL Check \"Quantity of Cedar Candle\" is visible"
+  ]
+ },
+ {
+  "id": "S26",
+  "app": "shop",
+  "summary": "Coupon + mug",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"$1.80\" should be on the page but is not.",
+  "steps": [
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "ok Type \"SAVE10\" into \"Coupon\"",
+   "ok Click \"Apply coupon\"",
+   "FAIL Check \"$1.80\" is visible"
+  ]
+ },
+ {
+  "id": "S27",
+  "app": "shop",
+  "summary": "Plus address",
+  "expect": "reproduced",
+  "got": "need_input",
+  "right": false,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "S28",
+  "app": "shop",
+  "summary": "No error for an empty cart",
+  "expect": "reproduced",
+  "got": "not_reproduced",
+  "right": false,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Checkout\"",
+   "ok Check \"Your cart is empty\" is visible"
+  ]
+ },
+ {
+  "id": "S29",
+  "app": "shop",
+  "summary": "Throw disappears",
+  "expect": "not_reproduced",
+  "got": "reproduced",
+  "right": false,
+  "says": "\"the Cedar Candle stays in the cart\" should be on the page but is not.",
+  "steps": [
+   "ok Click \"Add Wool Throw to cart\"",
+   "ok Click \"Add Cedar Candle to cart\"",
+   "ok Click \"Remove Wool Throw\"",
+   "FAIL Check \"the Cedar Candle stays in the cart\" is visible"
+  ]
+ },
+ {
+  "id": "S30",
+  "app": "shop",
+  "summary": "Total ignores the second mug",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "ok Click \"Add Stoneware Mug to cart\"",
+   "ok Check \"Order total\" shows \"$42.50\""
+  ]
+ },
+ {
+  "id": "S31",
+  "app": "shop",
+  "summary": "Prices",
+  "expect": "need_input",
+  "got": "need_input",
+  "right": true,
+  "says": "The work item has no steps Playback can follow. Which steps show the bug? For example: \"1. Add the kettle to the cart. 2. Enter coupon SAVE10 and apply it. Expected: total $49.70\".",
+  "steps": []
+ },
+ {
+  "id": "T09",
+  "app": "todomvc",
+  "summary": "Slash is garbled",
+  "expect": "reproduced",
+  "got": "reproduced",
+  "right": true,
+  "says": "\"milk/eggs\" should be on the page but is not.",
+  "steps": [
+   "ok Type \"milk/eggs\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "FAIL Check \"milk/eggs\" is visible"
+  ]
+ },
+ {
+  "id": "T10",
+  "app": "todomvc-fixed",
+  "summary": "Slash is garbled",
+  "expect": "not_reproduced",
+  "got": "not_reproduced",
+  "right": true,
+  "says": "Playback followed the reported steps and the page behaved as expected.",
+  "steps": [
+   "ok Type \"milk/eggs\" into \"New Todo Input\"",
+   "ok Press Enter",
+   "ok Check \"milk/eggs\" is visible"
+  ]
+ }
+]
