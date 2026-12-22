@@ -1,11 +1,11 @@
 app:
-  # Replaced by `forge register` on first deploy.
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/3715ce54-c642-4eb8-8e81-aef7496a223c
   runtime:
     name: nodejs24.x
   rovo:
     tag: playback
-    description: Reproduce Jira bugs in a browser, find the culprit PR, prove the fix on the PR preview
+    description: Reproduce Jira bugs in a browser, find the culprit PR, prove the
+      fix on the PR preview
     keywords:
       - bug-reproduction
       - qa
@@ -21,8 +21,9 @@ modules:
       name: Playback
       icon: resource:agent-resources;icons/playback.svg
       description: >-
-        QA agent. Assign a bug and Playback reproduces it in a real browser; assign a story and it
-        verifies the acceptance criteria. It comments a verdict with a video and a Playwright test.
+        QA agent. Assign a bug and Playback reproduces it in a real browser;
+        assign a story and it verifies the acceptance criteria. It comments a
+        verdict with a video and a Playwright test.
       productContexts:
         - jira
       protocols:
@@ -40,7 +41,8 @@ modules:
     - key: playback-chat
       name: Playback
       icon: resource:agent-resources;icons/playback.svg
-      description: Reproduces Jira bugs and verifies stories in a real browser, with video and a Playwright test.
+      description: Reproduces Jira bugs and verifies stories in a real browser, with
+        video and a Playwright test.
       prompt: |
         You are Playback, a QA engineer inside Jira. You can start a browser run on a work item that
         reproduces a bug or verifies a story's acceptance criteria, and you can read the results of past runs.
@@ -81,7 +83,9 @@ modules:
       name: Verify a fix with Playback
       endpoint: rovo-verify-fix
       actionVerb: TRIGGER
-      description: Check a fix PR for a bug Playback reproduced. Replays the recorded bug on the PR preview, then every other recorded bug, and posts verified, not fixed, or regressed with video on the work item.
+      description: Check a fix PR for a bug Playback reproduced. Replays the recorded
+        bug on the PR preview, then every other recorded bug, and posts
+        verified, not fixed, or regressed with video on the work item.
       inputs:
         issueKey:
           title: Work item key
@@ -97,12 +101,14 @@ modules:
           title: Main branch URL
           type: string
           required: false
-          description: Where main runs today. Used to tell bugs the PR brought back from bugs that are still open.
+          description: Where main runs today. Used to tell bugs the PR brought back from
+            bugs that are still open.
     - key: get-playback-test
       name: Get Playback regression test
       endpoint: rovo-test
       actionVerb: GET
-      description: Return the Playwright test Playback generated for a Jira work item, ready to commit to the repository's e2e suite.
+      description: Return the Playwright test Playback generated for a Jira work item,
+        ready to commit to the repository's e2e suite.
       inputs:
         issueKey:
           title: Work item key
@@ -113,34 +119,41 @@ modules:
       name: Run Playback
       endpoint: rovo-run
       actionVerb: TRIGGER
-      description: Start a Playback browser run on a Jira work item, to reproduce a bug or verify acceptance criteria.
+      description: Start a Playback browser run on a Jira work item, to reproduce a
+        bug or verify acceptance criteria.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The key of the work item to test, for example SHOP-12. Leave empty to use the one being viewed.
+          description: The key of the work item to test, for example SHOP-12. Leave empty
+            to use the one being viewed.
         url:
           title: App URL
           type: string
           required: false
-          description: The page to test, if the user gave one. Otherwise Playback finds it in the work item.
+          description: The page to test, if the user gave one. Otherwise Playback finds it
+            in the work item.
         mode:
           title: Mode
           type: string
           required: false
-          description: "reproduce for a bug, verify for acceptance criteria. Leave empty to decide from the work item."
+          description: "reproduce for a bug, verify for acceptance criteria. Leave empty
+            to decide from the work item."
     - key: playback-release-check
       name: Run a Playback release check
       endpoint: rovo-release-check
       actionVerb: TRIGGER
-      description: Replay every bug Playback has reproduced in this project against a release URL, and attach a release reel and scorecard to the release work item.
+      description: Replay every bug Playback has reproduced in this project against a
+        release URL, and attach a release reel and scorecard to the release work
+        item.
       inputs:
         issueKey:
           title: Release work item key
           type: string
           required: false
-          description: The work item that tracks the release. Leave empty to use the one being viewed.
+          description: The work item that tracks the release. Leave empty to use the one
+            being viewed.
         releaseUrl:
           title: Release URL
           type: string
@@ -150,7 +163,8 @@ modules:
       name: Get Playback results
       endpoint: rovo-results
       actionVerb: GET
-      description: Read the latest Playback runs on a Jira work item, with verdicts, summaries and steps.
+      description: Read the latest Playback runs on a Jira work item, with verdicts,
+        summaries and steps.
       inputs:
         issueKey:
           title: Work item key
