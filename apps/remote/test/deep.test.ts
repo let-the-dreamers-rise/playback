@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Action, ScriptCoverage } from "../src/playback/browser.js";
-import { changedLines, compareCoverage } from "../src/playback/localize.js";
+import { changedLines, compareCoverage, linesBefore } from "../src/playback/localize.js";
 import { ddmin } from "../src/playback/minimize.js";
 
 const src = "function total(p, c) {\n  return c ? p * c / 100 : 0;\n}\nfunction buggy(p, c) {\n  return c ? p * c / 10 : 0;\n}\n";
@@ -63,4 +63,12 @@ test("code that prints the symptom ranks below the code that caused it", () => {
   bad.functions[0]?.ranges.push({ startOffset: cause, endOffset: code.length, count: 1 });
   const s = compareCoverage([run(0, 0)], [bad], "https://shop.test", ["Please enter a valid email address"]);
   assert.deepEqual(s.map((x) => x.line), [3, 2]);
+});
+
+test("inline script lines count from the top of the page, also with Windows line endings", () => {
+  const script = "\nlet a = 1;\nlet b = 2;\n";
+  const page = `<html>\n<body>\n<script>${script}</script>\n</body>`;
+  assert.equal(linesBefore(page, script), 2);
+  assert.equal(linesBefore(page.replaceAll("\n", "\r\n"), script), 2);
+  assert.equal(linesBefore(page, "not there"), 0);
 });
