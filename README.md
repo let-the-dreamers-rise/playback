@@ -80,7 +80,7 @@ shows that the fixes hold. Reports, expected verdicts and every result are in
 
 | Surface | Module | What you do |
 |---|---|---|
-| Assign or @mention | `rovo:agentConnector` (A2A 1.0, streaming) | Assign a bug to Playback; it streams progress and comments the verdict |
+| Assign | `rovo:agentConnector` (A2A 1.0, streaming) | Assign a bug to Playback; it streams progress and comments the verdict |
 | Rovo chat | `rovo:agent` + 4 actions | "Did the coupon bug come back?", "Does the fix on this preview work?" |
 | Coding agents | `rovo:mcp` (5 tools) | Claude Code, Cursor, Rovo Dev call Playback through Atlassian's MCP server |
 | Issue panel | `jira:issuePanel` (UI Kit) | Run Playback, watch it live, see Reproduced → Culprit → Fix → Ready for Done |

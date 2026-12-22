@@ -109,7 +109,7 @@ export function createPlaybackExecutor(
         if (!issueKey) {
           publishStatus(
             TaskState.TASK_STATE_INPUT_REQUIRED,
-            "Which work item should I test? Assign me to it or mention me in its comments.",
+            "Which work item should I test? Assign me to it, or name its key.",
           );
           return;
         }
