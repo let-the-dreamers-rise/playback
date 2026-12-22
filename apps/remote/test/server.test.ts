@@ -2352,3 +2352,14 @@ test("fake OAuth rejects a reused or unknown authorization code", async (t) => {
   assert.equal(token.status, 400);
   assert.deepEqual(await token.json(), { error: "invalid_grant" });
 });
+
+test("panel paths without the /panel prefix are served behind the FIT check", async (t: TestContext) => {
+  const { baseUrl } = await createFixture(t);
+  for (const path of ["/history/HP-1", "/runs", "/verify", "/project/HP"]) {
+    const method = path === "/runs" || path === "/verify" ? "POST" : "GET";
+    const response = await fetch(`${baseUrl}${path}`, { method, headers: { "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
+    assert.equal(response.status, 401, `${method} ${path} should need a Forge token, not 404`);
+  }
+  const unknown = await fetch(`${baseUrl}/nope`);
+  assert.equal(unknown.status, 404);
+});

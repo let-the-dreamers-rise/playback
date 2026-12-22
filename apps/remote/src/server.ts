@@ -479,15 +479,21 @@ export function createA2aServer({
   // user's browser calls it, not Jira, so it sits outside the FIT-protected path.
   app.use("/oauth", oauth.router);
   // Issue panel API ("Run Playback" button): same FIT check as the agent endpoint.
-  app.use(
-    "/panel",
-    forgeRemoteAuthMiddleware({ audience: appAri, issuer: "forge/invocation-token", jwksUrl }),
-    createPanelRouter({
-      llm: defaultLlm(),
-      allowedHosts: allowedHostsFromEnv(),
-      defaultTargetUrl: process.env.PLAYBACK_DEFAULT_URL,
-    }),
-  );
+  const panelAuth = forgeRemoteAuthMiddleware({ audience: appAri, issuer: "forge/invocation-token", jwksUrl });
+  const panelRouter = createPanelRouter({
+    llm: defaultLlm(),
+    allowedHosts: allowedHostsFromEnv(),
+    defaultTargetUrl: process.env.PLAYBACK_DEFAULT_URL,
+  });
+  app.use("/panel", panelAuth, panelRouter);
+  // The issue panel and project page call invokeRemote with paths relative to the
+  // remote's base URL (/history/HP-1, /runs, /verify, /project/HP), without the
+  // /panel prefix. Serve those paths too, behind the same FIT check.
+  const panelRootPaths = /^\/(runs|history|verify|project)(\/|$)/;
+  app.use((request: express.Request, response: express.Response, next: express.NextFunction) => {
+    if (!panelRootPaths.test(request.path)) return next();
+    panelAuth(request, response, (error?: unknown) => (error ? next(error) : panelRouter(request, response, next)));
+  });
   app.use(
     "/a2a/json-rpc",
     (
