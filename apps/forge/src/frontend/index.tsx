@@ -171,6 +171,7 @@ function App() {
   const [verify, setVerify] = useState<VerifyRecord | undefined>();
   const [verifying, setVerifying] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [misses, setMisses] = useState(0);
   const [notice, setNotice] = useState<string | undefined>();
   const [demoUrl, setDemoUrl] = useState<string | undefined>();
 
@@ -197,15 +198,23 @@ function App() {
     const timer = setTimeout(async () => {
       try {
         const next = await call<LiveRun>(`/runs/${live.id}`);
+        setMisses(0);
         setLive(next);
         if (next.state !== "running") void loadHistory();
       } catch (e) {
-        setError((e as Error).message);
+        // One dropped poll must not hide a run that is still going.
+        if (misses < 4) {
+          setMisses(misses + 1);
+          setLive({ ...live });
+          return;
+        }
+        setMisses(0);
+        setError(`Playback lost track of this run: ${(e as Error).message} Reload the page to see its result.`);
         setLive(undefined);
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [live, loadHistory]);
+  }, [live, misses, loadHistory]);
 
   useEffect(() => {
     if (!verifying) return;

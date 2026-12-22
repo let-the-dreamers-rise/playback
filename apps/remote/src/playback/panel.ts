@@ -14,12 +14,13 @@ import {
 import type { LlmCall } from "./planner.js";
 import { runReleaseCheck } from "./release.js";
 import { urlAllowed } from "./run.js";
+import { waitText, withBrowserSlot } from "./slots.js";
 import { VERIFY_PROPERTY, type VerifyRecord, verifyFix } from "./verify.js";
 
 type LiveRun = {
   id: string;
   issueKey: string;
-  invoker: string;
+  tenant: string;
   state: "running" | "done" | "need_url" | "failed";
   status: string[];
   result?: StoredRun | undefined;
@@ -37,7 +38,9 @@ export function createPanelRouter(opts: {
 }): Router {
   const router = express.Router();
   const runs = new Map<string, LiveRun>();
-  const active = new Map<string, string>(); // issueKey -> run id, one run per issue at a time
+  const active = new Map<string, string>(); // work item -> run id, one run per work item at a time
+  // Many Jira sites share this server and most have a TEST-1, so a key alone is not enough.
+  const itemId = (creds: { tenantId: string }, issueKey: string) => `${creds.tenantId}:${issueKey}`;
 
   const credsOf = (req: express.Request) =>
     jiraCallbackCredentials({
@@ -74,21 +77,22 @@ export function createPanelRouter(opts: {
     const url = body.url;
     if (!issueKey || !/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey))
       return { status: 400, error: "Unknown work item." };
-    const running = active.get(issueKey);
+    const item = itemId(creds, issueKey);
+    const running = active.get(item);
     if (running) return { status: 202, id: running, alreadyRunning: true };
     const run: LiveRun = {
       id: randomUUID(),
       issueKey,
-      invoker: creds.invokerId,
+      tenant: creds.tenantId,
       state: "running",
       status: ["Starting a browser…"],
       startedAt: Date.now(),
     };
     runs.set(run.id, run);
-    active.set(issueKey, run.id);
+    active.set(item, run.id);
     if (runs.size > MAX_LIVE) runs.delete(runs.keys().next().value as string);
 
-    runJob({
+    withBrowserSlot(() => runJob({
       creds,
       llm: opts.llm,
       allowedHosts: opts.allowedHosts,
@@ -98,7 +102,7 @@ export function createPanelRouter(opts: {
       urlOverride: url?.trim() || undefined,
       modeOverride: mode,
       onStatus: (text) => run.status.push(text),
-    })
+    }), (ahead) => run.status.push(waitText(ahead)))
       .then((r: JobResult) => {
         if (r.kind === "need_url") {
           run.state = "need_url";
@@ -112,7 +116,7 @@ export function createPanelRouter(opts: {
         run.state = "failed";
         run.error = e.message.split("\n")[0];
       })
-      .finally(() => active.delete(issueKey));
+      .finally(() => active.delete(item));
     return { status: 202, id: run.id };
   };
 
@@ -171,11 +175,8 @@ export function createPanelRouter(opts: {
       return res
         .status(200)
         .send("That URL is outside the hosts Playback may open.");
-    void runReleaseCheck({
-      creds,
-      releaseKey,
-      releaseUrl: body.releaseUrl,
-    }).catch(() => undefined);
+    const releaseUrl = body.releaseUrl;
+    void withBrowserSlot(() => runReleaseCheck({ creds, releaseKey, releaseUrl })).catch(() => undefined);
     return res
       .status(200)
       .send(
@@ -199,15 +200,12 @@ export function createPanelRouter(opts: {
       return "That preview URL is outside the hosts Playback may open.";
     if (body.baselineUrl && !urlAllowed(body.baselineUrl, opts.allowedHosts))
       return "That main-branch URL is outside the hosts Playback may open.";
-    if (verifying.has(key))
+    const item = itemId(creds, key);
+    if (verifying.has(item))
       return `Playback is already checking a fix for ${key}.`;
-    verifying.add(key);
-    void verifyFix({
-      creds,
-      issueKey: key,
-      previewUrl: body.previewUrl,
-      baselineUrl: body.baselineUrl,
-    })
+    verifying.add(item);
+    const { previewUrl, baselineUrl } = body;
+    void withBrowserSlot(() => verifyFix({ creds, issueKey: key, previewUrl, baselineUrl }))
       .catch(async (e) => {
         await new JiraClient(creds)
           .comment(key, {
@@ -227,7 +225,7 @@ export function createPanelRouter(opts: {
           })
           .catch(() => {});
       })
-      .finally(() => verifying.delete(key));
+      .finally(() => verifying.delete(item));
     return `Checking the fix for ${key} on ${new URL(body.previewUrl).host}. Playback replays the recorded bug, then every other recorded bug, and posts the verdict and video on the work item.`;
   };
 
@@ -254,7 +252,7 @@ export function createPanelRouter(opts: {
     return res.json({
       message,
       running: verifying.has(
-        String(((req.body ?? {}) as ActionBody).issueKey ?? "").toUpperCase(),
+        itemId(creds, String(((req.body ?? {}) as ActionBody).issueKey ?? "").toUpperCase()),
       ),
     });
   });
@@ -322,9 +320,9 @@ export function createPanelRouter(opts: {
   router.get("/runs/:id", (req, res) => {
     const creds = credsOf(req);
     const run = runs.get(req.params.id);
-    if (!creds || !run || run.invoker !== creds.invokerId)
+    if (!creds || !run || run.tenant !== creds.tenantId)
       return res.status(404).json({ error: "Run not found." });
-    const { invoker: _hidden, ...visible } = run;
+    const { tenant: _hidden, ...visible } = run;
     return res.json({
       ...visible,
       elapsed: Math.round((Date.now() - run.startedAt) / 1000),
@@ -359,8 +357,10 @@ export function createPanelRouter(opts: {
     return res.json({
       runs: history ?? [],
       verify,
-      verifying: verifying.has(req.params.issueKey),
-      activeRunId: active.get(req.params.issueKey),
+      verifying: verifying.has(itemId(creds, req.params.issueKey)),
+      activeRunId: active.get(itemId(creds, req.params.issueKey)),
+      // Shows the one-click demo run on a work item Playback has not touched yet.
+      demoUrl: opts.defaultTargetUrl,
     });
   });
 
