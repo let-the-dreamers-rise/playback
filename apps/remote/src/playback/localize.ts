@@ -171,6 +171,14 @@ async function covered(url: string, actions: Action[], outDir: string): Promise<
   return { cov: s.coverage, ran };
 }
 
+// How many lines of the page come before an inline script. Browsers turn CRLF into LF before
+// they hand over a script's source, so a page saved with Windows line endings is compared the same way.
+export function linesBefore(html: string, script: string): number {
+  const page = html.replace(/\r\n?/g, "\n");
+  const at = page.indexOf(script.replace(/\r\n?/g, "\n"));
+  return at < 0 ? 0 : page.slice(0, at).split("\n").length - 1;
+}
+
 export async function localize(opts: { goodUrl: string; badUrl: string; actions: Action[]; outDir: string }): Promise<Localization> {
   const [g, b] = await Promise.all([
     covered(opts.goodUrl, opts.actions, `${opts.outDir}/good`),
@@ -185,8 +193,7 @@ export async function localize(opts: { goodUrl: string; badUrl: string; actions:
   if (html)
     for (const s of suspects) {
       const script = b.cov.find((c) => keyOf(c.url) === s.file)?.source;
-      const at = script ? html.indexOf(script) : -1;
-      if (at >= 0) s.line += html.slice(0, at).split("\n").length - 1;
+      if (script) s.line += linesBefore(html, script);
     }
   return { suspects, scriptsCompared: b.cov.length, goodRan: g.ran, badRan: b.ran };
 }
