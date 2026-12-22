@@ -123,22 +123,22 @@ function RunCard({ run, latest }: { run: StoredRun; latest: boolean }) {
           {run.bisect.pr?.url ? (
             <Link href={run.bisect.pr.url}>Open the pull request</Link>
           ) : null}
-          {run.bisect.suspects?.length ? (
-            <Stack space="space.050">
-              <Text>
-                <Strong>Look here first:</Strong> code that ran only on the bad
-                build during these steps
-              </Text>
-              <CodeBlock
-                language="javascript"
-                showLineNumbers={false}
-                text={run.bisect.suspects
-                  .map((x) => `${x.file}:${x.line}\n  ${x.code}`)
-                  .join("\n")}
-              />
-            </Stack>
-          ) : null}
         </SectionMessage>
+      ) : null}
+      {run.bisect?.suspects?.length ? (
+        <Stack space="space.050">
+          <Text>
+            <Strong>Look here first:</Strong> code that ran only on the bad
+            build during these steps
+          </Text>
+          <CodeBlock
+            language="javascript"
+            showLineNumbers={false}
+            text={run.bisect.suspects
+              .map((x) => `${x.file}:${x.line}\n  ${x.code}`)
+              .join("\n")}
+          />
+        </Stack>
       ) : null}
       {run.question ? (
         <Text>
