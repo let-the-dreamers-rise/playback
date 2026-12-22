@@ -92,7 +92,7 @@ shows that the fixes hold. Reports, expected verdicts and every result are in
 - **Technological implementation.** A real browser agent behind Forge Remote with Forge Invocation
   Token checks; deterministic bisect and verify that replay recorded actions without the model;
   line-level fault localisation from V8 coverage diffs; delta-debugged minimal reproductions;
-  generated Playwright tests; ffmpeg video reels; SSRF guard; 88 tests. Not a prompt wrapper: it runs
+  generated Playwright tests; ffmpeg video reels; SSRF guard; 92 tests. Not a prompt wrapper: it runs
   with no model at all, and with one, the model only plans the first reproduction.
 - **Design.** Native UI Kit panel that tells the whole story on the ticket; comments in ADF with clear
   verdicts; a landing page and demo store built for people to try it themselves.

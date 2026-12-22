@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import express from "express";
+import { fitProperty, type StoredRun, targetTexts } from "../src/playback/job.js";
+import type { IssueContext } from "../src/playback/jira.js";
 import { createPanelRouter } from "../src/playback/panel.js";
+import { withScheme } from "../src/playback/run.js";
 import { withBrowserSlot } from "../src/playback/slots.js";
 
 // The panel API as Jira calls it, for two sites at once. Jira itself is a stub that never answers a
@@ -71,4 +74,42 @@ test("runs past the limit wait their turn, and a failed run frees its slot", asy
   const done = await Promise.allSettled(Array.from({ length: 9 }, (_, i) => withBrowserSlot(job(i % 2 === 0))));
   assert.equal(done.length, 9);
   assert.ok(peak <= 3);
+});
+
+test("a preview address Playback cannot open is refused with a reason, and nothing starts", async () => {
+  const p = await panel();
+  try {
+    for (const previewUrl of ["http://localhost:3000", "ftp://shop.test", "not a url"]) {
+      const { body } = await p.call("site-a", "/verify", { issueKey: "TEST-1", previewUrl });
+      assert.equal(body.running, false);
+      assert.match(String(body.message), /cannot open/);
+    }
+    assert.equal((await p.call("site-a", "/verify", { issueKey: "TEST-1", previewUrl: "pr-1.shop.test" })).body.running, true);
+  } finally {
+    p.close();
+  }
+});
+
+test("a second run never takes an address from Playback's own comments or the culprit pull request", () => {
+  const issue: IssueContext = {
+    key: "TEST-1", summary: "", issueType: "Bug", description: "",
+    comments: [
+      { author: "Playback", text: "▶ Playback fix check: works. Preview: https://pr-1.shop.test/" },
+      { author: "Playback", text: "▶ Fix brief for whoever picks this up https://pr-2.shop.test/" },
+      { author: "Sam", text: "It is on https://shop.test/" },
+    ],
+    links: [{ title: "PR", url: "https://github.com/acme/shop/pull/482" }, { title: "Staging", url: "https://staging.shop.test/" }],
+  };
+  const texts = targetTexts(issue, "", "https://last.shop.test/").filter(Boolean);
+  assert.deepEqual(texts, ["It is on https://shop.test/", "https://last.shop.test/", "https://staging.shop.test/"]);
+});
+
+test("addresses typed without https still work, and saved runs always fit Jira's size limit", () => {
+  assert.equal(withScheme(" shop.test/cart "), "https://shop.test/cart");
+  assert.equal(withScheme("shop.test:8443/x"), "https://shop.test:8443/x");
+  assert.equal(withScheme("http://shop.test"), "http://shop.test");
+  const run = (test: string) => ({ test, summary: "x".repeat(9000) }) as unknown as StoredRun;
+  const kept = fitProperty([run("newest"), run("a"), run("b"), run("c"), run("d")]);
+  assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= 30_000);
+  assert.equal(kept[0]?.test, "newest");
 });

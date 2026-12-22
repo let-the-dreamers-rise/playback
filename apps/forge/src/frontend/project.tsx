@@ -62,14 +62,20 @@ function App() {
 
   useEffect(() => {
     if (!projectKey) return;
-    invokeRemote({ path: `/project/${projectKey}`, method: "GET" } as never)
-      .then((res) => {
-        const r = res as unknown as { status: number; body: Overview };
+    // The first call after a quiet spell wakes the server, so a miss is worth another try.
+    const load = async (attempt = 0): Promise<void> => {
+      try {
+        const r = (await invokeRemote({ path: `/project/${projectKey}`, method: "GET" } as never)) as unknown as { status: number; body: Overview };
         if (r.status >= 400) throw new Error(`Request failed (${r.status})`);
         setData(r.body);
-        if (r.body.error) setError(r.body.error);
-      })
-      .catch((e: Error) => setError(e.message));
+        setError(r.body.error ? `Playback could not read this project: ${r.body.error}` : undefined);
+      } catch (e) {
+        if (attempt >= 3) return setError(`Playback could not load this project: ${(e as Error).message}. Reload the page to try again.`);
+        await new Promise((done) => setTimeout(done, 2000));
+        return load(attempt + 1);
+      }
+    };
+    void load();
   }, [projectKey]);
 
   if (!data && !error) return <Spinner label="Loading Playback" />;
@@ -80,7 +86,7 @@ function App() {
         Every bug Playback has recorded in this project, and where it stands: reproduced, culprit and line found, fix checked on the PR
         preview, verified.
       </Text>
-      {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
+      {error ? <SectionMessage appearance="warning"><Text>{error}</Text></SectionMessage> : null}
       {t ? (
         <Inline space="space.200" shouldWrap>
           <Stat value={t.open} label="open bugs with a recording" />
@@ -134,7 +140,7 @@ function App() {
           }))}
           rowsPerPage={20}
         />
-      ) : (
+      ) : error ? null : (
         <SectionMessage appearance="discovery" title="No recordings yet">
           <Text>Open a bug and press Run Playback in its Playback panel, or assign the bug to Playback in Rovo.</Text>
         </SectionMessage>

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import express, { type Router } from "express";
 import { jiraCallbackCredentials } from "../scenario-runner.js";
-import { JiraClient } from "./jira.js";
+import { adf, JiraClient } from "./jira.js";
 import { bisectConfigFromEnv } from "./bisect.js";
 import {
   type JobResult,
@@ -13,7 +13,7 @@ import {
 } from "./job.js";
 import type { LlmCall } from "./planner.js";
 import { runReleaseCheck } from "./release.js";
-import { urlAllowed } from "./run.js";
+import { urlAllowed, withScheme } from "./run.js";
 import { waitText, withBrowserSlot } from "./slots.js";
 import { VERIFY_PROPERTY, type VerifyRecord, verifyFix } from "./verify.js";
 
@@ -38,6 +38,7 @@ export function createPanelRouter(opts: {
 }): Router {
   const router = express.Router();
   const runs = new Map<string, LiveRun>();
+  const verifyErrors = new Map<string, string>(); // work item -> why the last fix check could not run
   const active = new Map<string, string>(); // work item -> run id, one run per work item at a time
   // Many Jira sites share this server and most have a TEST-1, so a key alone is not enough.
   const itemId = (creds: { tenantId: string }, issueKey: string) => `${creds.tenantId}:${issueKey}`;
@@ -55,6 +56,10 @@ export function createPanelRouter(opts: {
 
   router.use(express.json({ limit: "32kb" }));
 
+  // Work started from Rovo chat or MCP has no panel watching it, so what went wrong goes on the work item.
+  const tell = (creds: NonNullable<ReturnType<typeof credsOf>>, key: string, text: string) =>
+    new JiraClient(creds).comment(key, adf.doc(adf.panel("warning", adf.p(adf.text(`▶ Playback: ${text}`))))).catch(() => undefined);
+
   type Start = {
     issueKey?: string | undefined;
     url?: string | undefined;
@@ -63,6 +68,7 @@ export function createPanelRouter(opts: {
   const start = (
     creds: NonNullable<ReturnType<typeof credsOf>>,
     body: Start,
+    fromChat = false,
   ): {
     status: number;
     id?: string | undefined;
@@ -90,7 +96,12 @@ export function createPanelRouter(opts: {
     };
     runs.set(run.id, run);
     active.set(item, run.id);
-    if (runs.size > MAX_LIVE) runs.delete(runs.keys().next().value as string);
+    if (runs.size > MAX_LIVE)
+      for (const [id, r] of runs)
+        if (r.state !== "running") {
+          runs.delete(id);
+          break;
+        }
 
     withBrowserSlot(() => runJob({
       creds,
@@ -107,6 +118,7 @@ export function createPanelRouter(opts: {
         if (r.kind === "need_url") {
           run.state = "need_url";
           run.question = r.question;
+          if (fromChat) void tell(creds, issueKey, r.question);
         } else {
           run.state = "done";
           run.result = r.stored;
@@ -115,6 +127,7 @@ export function createPanelRouter(opts: {
       .catch((e: Error) => {
         run.state = "failed";
         run.error = e.message.split("\n")[0];
+        if (fromChat) void tell(creds, issueKey, `the run hit an error. ${run.error}`);
       })
       .finally(() => active.delete(item));
     return { status: 202, id: run.id };
@@ -147,7 +160,7 @@ export function createPanelRouter(opts: {
     const creds = credsOf(req);
     if (!creds) return res.status(401).send("Missing user context.");
     const body = (req.body ?? {}) as ActionBody;
-    const r = start(creds, { ...body, issueKey: issueFrom(body) });
+    const r = start(creds, { ...body, issueKey: issueFrom(body) }, true);
     if (r.error) return res.status(200).send(r.error);
     return res
       .status(200)
@@ -164,7 +177,8 @@ export function createPanelRouter(opts: {
     const body = (req.body ?? {}) as ActionBody & {
       releaseUrl?: string | undefined;
     };
-    const releaseKey = issueFrom(body);
+    const releaseKey = issueFrom(body)?.trim().toUpperCase();
+    if (body.releaseUrl) body.releaseUrl = withScheme(body.releaseUrl);
     if (!releaseKey || !body.releaseUrl)
       return res
         .status(200)
@@ -176,7 +190,9 @@ export function createPanelRouter(opts: {
         .status(200)
         .send("That URL is outside the hosts Playback may open.");
     const releaseUrl = body.releaseUrl;
-    void withBrowserSlot(() => runReleaseCheck({ creds, releaseKey, releaseUrl })).catch(() => undefined);
+    void withBrowserSlot(() => runReleaseCheck({ creds, releaseKey, releaseUrl }))
+      .then((r) => (r.results.length ? undefined : tell(creds, releaseKey, r.summary)))
+      .catch((e: Error) => tell(creds, releaseKey, `the release check could not run. ${e.message.split("\n")[0]}`));
     return res
       .status(200)
       .send(
@@ -196,34 +212,22 @@ export function createPanelRouter(opts: {
     const key = issueFrom(body)?.trim().toUpperCase();
     if (!key || !body.previewUrl)
       return "I need the work item and the URL of the PR preview to check.";
+    body.previewUrl = withScheme(body.previewUrl);
     if (!urlAllowed(body.previewUrl, opts.allowedHosts))
-      return "That preview URL is outside the hosts Playback may open.";
+      return "Playback cannot open that preview address. It needs a public web address, like https://pr-12.example.com.";
     if (body.baselineUrl && !urlAllowed(body.baselineUrl, opts.allowedHosts))
       return "That main-branch URL is outside the hosts Playback may open.";
     const item = itemId(creds, key);
     if (verifying.has(item))
       return `Playback is already checking a fix for ${key}.`;
     verifying.add(item);
+    verifyErrors.delete(item);
     const { previewUrl, baselineUrl } = body;
     void withBrowserSlot(() => verifyFix({ creds, issueKey: key, previewUrl, baselineUrl }))
-      .catch(async (e) => {
-        await new JiraClient(creds)
-          .comment(key, {
-            type: "doc",
-            version: 1,
-            content: [
-              {
-                type: "paragraph",
-                content: [
-                  {
-                    type: "text",
-                    text: `Playback could not check the fix: ${(e as Error).message}`,
-                  },
-                ],
-              },
-            ],
-          })
-          .catch(() => {});
+      .catch(async (e: Error) => {
+        const why = `Playback could not check the fix. ${e.message.split("\n")[0]}`;
+        verifyErrors.set(item, why);
+        await tell(creds, key, why.replace("Playback could", "could"));
       })
       .finally(() => verifying.delete(item));
     return `Checking the fix for ${key} on ${new URL(body.previewUrl).host}. Playback replays the recorded bug, then every other recorded bug, and posts the verdict and video on the work item.`;
@@ -358,6 +362,7 @@ export function createPanelRouter(opts: {
       runs: history ?? [],
       verify,
       verifying: verifying.has(itemId(creds, req.params.issueKey)),
+      verifyError: verifyErrors.get(itemId(creds, req.params.issueKey)),
       activeRunId: active.get(itemId(creds, req.params.issueKey)),
       // Shows the one-click demo run on a work item Playback has not touched yet.
       demoUrl: opts.defaultTargetUrl,

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { adf, JiraClient, type JiraCreds } from "./jira.js";
 import { LAST_RUN_PROPERTY, type StoredRun } from "./job.js";
 import { buildReel } from "./reel.js";
+import { assertReachable } from "./run.js";
 import { type ReplayItem, type ReplayResult, replayAll } from "./replay.js";
 
 export type ReleaseCheck = {
@@ -77,6 +78,7 @@ export async function runReleaseCheck(opts: {
   opts.onStatus?.(
     `Replaying ${items.length} past runs on ${new URL(opts.releaseUrl).host}…`,
   );
+  await assertReachable(opts.releaseUrl);
   const outDir = mkdtempSync(join(tmpdir(), "playback-release-"));
   const results = await replayAll(items, opts.releaseUrl, outDir);
   opts.onStatus?.("Cutting the release reel…");

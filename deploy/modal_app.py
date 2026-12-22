@@ -58,12 +58,14 @@ app = modal.App("playback")
         }),
         *([modal.Secret.from_name(os.environ["PLAYBACK_LLM_SECRET"])] if os.environ.get("PLAYBACK_LLM_SECRET") else []),
     ],
-    cpu=2.0,
+    # What is reserved while the container is awake; a browser run may use more for its few seconds.
+    cpu=1.0,
     memory=4096,
     timeout=3600,
     # The issue panel polls live runs kept in memory, so keep a single container.
     max_containers=1,
-    scaledown_window=1200,
+    # Nothing runs (or costs) while nobody uses it: the container stops after ten quiet minutes.
+    scaledown_window=600,
 )
 @modal.concurrent(max_inputs=50)
 @modal.web_server(port=7860, startup_timeout=90)
