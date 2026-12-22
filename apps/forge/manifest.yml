@@ -39,7 +39,7 @@ modules:
   # Chat with Playback in Rovo: "run Playback on SHOP-12", "did the coupon bug come back?"
   rovo:agent:
     - key: playback-chat
-      name: Playback
+      name: Playback chat
       icon: resource:agent-resources;icons/playback.svg
       description: Reproduces Jira bugs and verifies stories in a real browser, with
         video and a Playwright test.
