@@ -8,6 +8,7 @@ import { adfToText } from "./jira.js";
 import { bisectConfigFromEnv } from "./bisect.js";
 import { pickTargetUrl, runJob } from "./job.js";
 import { isReleaseRequest, runReleaseCheck } from "./release.js";
+import { waitText, withBrowserSlot } from "./slots.js";
 import { isVerifyRequest, verifyFix } from "./verify.js";
 import { defaultLlm, type LlmCall } from "./planner.js";
 
@@ -133,13 +134,13 @@ export function createPlaybackExecutor(
             );
             return;
           }
-          const check = await runReleaseCheck({
+          const check = await withBrowserSlot(() => runReleaseCheck({
             creds,
             releaseKey: issueKey,
             releaseUrl,
             onStatus: (text) =>
               publishStatus(TaskState.TASK_STATE_WORKING, text),
-          });
+          }), (ahead) => publishStatus(TaskState.TASK_STATE_WORKING, waitText(ahead)));
           eventBus.publish(
             AgentEvent.artifactUpdate({
               taskId,
@@ -166,13 +167,13 @@ export function createPlaybackExecutor(
             );
             return;
           }
-          const v = await verifyFix({
+          const v = await withBrowserSlot(() => verifyFix({
             creds,
             issueKey,
             previewUrl,
             onStatus: (text) =>
               publishStatus(TaskState.TASK_STATE_WORKING, text),
-          });
+          }), (ahead) => publishStatus(TaskState.TASK_STATE_WORKING, waitText(ahead)));
           eventBus.publish(
             AgentEvent.artifactUpdate({
               taskId,
@@ -186,7 +187,7 @@ export function createPlaybackExecutor(
           publishStatus(TaskState.TASK_STATE_COMPLETED, v.summary);
           return;
         }
-        const result = await runJob({
+        const result = await withBrowserSlot(() => runJob({
           creds,
           fetchImpl: config.fetchImpl,
           llm,
@@ -200,7 +201,7 @@ export function createPlaybackExecutor(
           instruction,
           onStatus: (text) => publishStatus(TaskState.TASK_STATE_WORKING, text),
           isCanceled: () => canceled.has(taskId),
-        });
+        }), (ahead) => publishStatus(TaskState.TASK_STATE_WORKING, waitText(ahead)));
         if (canceled.has(taskId)) return;
         if (result.kind === "need_url") {
           publishStatus(TaskState.TASK_STATE_INPUT_REQUIRED, result.question);

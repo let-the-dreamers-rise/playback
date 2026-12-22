@@ -137,12 +137,15 @@ export async function buildReel(
     // Shrink the clip under the banner so nothing on the page is hidden; hold the last frame for a beat so the verdict on screen is readable.
     await run("ffmpeg", [
       "-y",
+      // Skip the empty tab before the app appears.
+      "-ss",
+      ((r.blankMs ?? 0) / 1000).toFixed(2),
       "-i",
       r.videoPath,
       "-i",
       join(outDir, `banner-${i}.png`),
       "-filter_complex",
-      `[0:v]scale=1140:712,pad=${W}:${H}:70:88:color=0x101522,tpad=stop_mode=clone:stop_duration=1.2[v];[v][1:v]overlay=0:0`,
+      `[0:v]scale=1140:712,pad=${W}:${H}:70:88:color=0x101522,tpad=stop_mode=clone:stop_duration=0.4[v];[v][1:v]overlay=0:0`,
       ...enc,
       out,
     ]);

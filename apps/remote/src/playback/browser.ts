@@ -70,6 +70,7 @@ export type RunResult = {
   consoleErrors: string[];
   failedRequests: string[];
   videoPath?: string | undefined;
+  blankMs: number;
   testSource: string;
   snapshotAfter: string;
   durationMs: number;
@@ -118,6 +119,8 @@ export class BrowserSession {
   readonly results: StepResult[] = [];
   readonly test: string[] = [];
   private started = Date.now();
+  // How long the recording shows an empty tab before the app appears.
+  private blankMs = 0;
   constructor(
     readonly outDir: string,
     readonly opts: { coverage?: boolean | undefined; video?: boolean | undefined } = {},
@@ -137,6 +140,7 @@ export class BrowserSession {
       ...(this.opts.video === false ? {} : { recordVideo: { dir: this.outDir, size: { width: 1280, height: 800 } } }),
     });
     this.page = await ctx.newPage();
+    const filming = Date.now();
     // V8 block coverage: which exact code ranges this run executed (used to localise a bug).
     if (this.opts.coverage) await this.page.coverage.startJSCoverage({ resetOnNavigation: false });
     this.page.on("pageerror", (e) =>
@@ -153,6 +157,7 @@ export class BrowserSession {
       waitUntil: "domcontentloaded",
       timeout: 30000,
     });
+    this.blankMs = Date.now() - filming;
     this.test.push(`  await page.goto(${JSON.stringify(url)});`);
   }
 
@@ -254,6 +259,8 @@ export class BrowserSession {
     const snap = this.page ? await snapshot(this.page) : "";
     if (this.opts.coverage && this.page) this.coverage = (await this.page.coverage.stopJSCoverage().catch(() => [])) as ScriptCoverage[];
     const video = this.page?.video();
+    // Keep the last page on screen long enough to read the result.
+    if (video) await this.page?.waitForTimeout(1200).catch(() => {});
     await this.page?.context().close();
     await this.browser?.close();
     let videoPath: string | undefined;
@@ -283,6 +290,7 @@ export class BrowserSession {
       consoleErrors: this.consoleErrors,
       failedRequests: this.failedRequests,
       videoPath,
+      blankMs: this.blankMs,
       testSource,
       snapshotAfter: snap,
       durationMs: Date.now() - this.started,

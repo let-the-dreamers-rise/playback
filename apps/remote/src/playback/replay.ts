@@ -18,6 +18,7 @@ export type ReplayResult = {
   failedStep?: string | undefined;
   observed?: string | undefined;
   videoPath?: string | undefined;
+  blankMs?: number | undefined;
   durationMs: number;
 };
 
@@ -69,6 +70,7 @@ export async function replayOne(
     failedStep: failed?.step,
     observed: failed?.observed,
     videoPath: run.videoPath,
+    blankMs: run.blankMs,
     durationMs: Date.now() - t0,
   };
 }
