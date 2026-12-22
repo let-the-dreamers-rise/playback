@@ -393,7 +393,9 @@ function App() {
           <Button onClick={() => void loadHistory()}>Try again</Button>
         </SectionMessage>
       ) : null}
-      <Timeline repro={repro} verify={verify} verifying={verifying} />
+      {running ? null : (
+        <Timeline repro={repro} verify={verify} verifying={verifying} />
+      )}
       {repro && !running ? (
         <Inline space="space.100" alignBlock="center">
           <Box xcss={{ width: "360px" }}>
