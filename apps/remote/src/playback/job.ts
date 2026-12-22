@@ -32,6 +32,7 @@ import {
   type Progress,
   runPlayback,
   urlAllowed,
+  withScheme,
 } from "./run.js";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
@@ -110,6 +111,22 @@ function sameOrigin(url: string, template: string): boolean {
   } catch {
     return false;
   }
+}
+
+// Playback's own comments and the pull requests it links hold addresses too (a preview it checked,
+// the culprit PR). A second run must not take one of those for the app under test.
+const ownComment = (text: string) => /^▶\s/.test(text.trim());
+const codeHost = (url: string) => /^https?:\/\/([^/]*\.)?(github\.com|bitbucket\.org|gitlab\.com)\/|\/(pull|pull-requests|merge_requests)\/\d+/i.test(url);
+
+export function targetTexts(issue: IssueContext, instruction: string, lastUrl?: string | undefined): string[] {
+  return [
+    instruction,
+    issue.description,
+    issue.acceptanceCriteria ?? "",
+    ...issue.comments.map((c) => c.text).filter((t) => !ownComment(t)),
+    lastUrl ?? "",
+    ...issue.links.map((l) => l.url).filter((u) => !codeHost(u)),
+  ];
 }
 
 export function pickTargetUrl(
@@ -229,6 +246,15 @@ export function commentDoc(
   );
 }
 
+// Keep the newest run whole and drop older ones until the property fits; only then its test text.
+export function fitProperty(runs: StoredRun[], limit = 30_000): StoredRun[] {
+  let kept = runs.map((r, i) => (i === 0 ? r : { ...r, test: "" }));
+  const size = () => Buffer.byteLength(JSON.stringify(kept));
+  while (kept.length > 1 && size() > limit) kept = kept.slice(0, -1);
+  if (size() > limit) kept = kept.map((r) => ({ ...r, test: "" }));
+  return kept;
+}
+
 export async function runJob(input: JobInput): Promise<JobResult> {
   const jira = input.creds
     ? new JiraClient(input.creds, input.fetchImpl)
@@ -252,7 +278,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
   const instruction = (input.instruction ?? "").trim();
   const context = [
     ...issue.comments
-      .filter((c) => !c.text.startsWith("▶ Playback"))
+      .filter((c) => !ownComment(c.text))
       .map((c) => ({ source: `Comment by ${c.author}`, text: c.text })),
     ...issue.links.map((l) => ({ source: `Linked: ${l.title}`, text: l.url })),
     ...(instruction
@@ -260,24 +286,19 @@ export async function runJob(input: JobInput): Promise<JobResult> {
       : []),
     ...(input.teamContext ?? []),
   ];
-  const targetUrl =
-    input.urlOverride ??
-    pickTargetUrl(
-      [
-        instruction,
-        issue.description,
-        issue.acceptanceCriteria ?? "",
-        ...issue.comments.map((c) => c.text),
-        ...issue.links.map((l) => l.url),
-      ],
-      input.allowedHosts,
-      input.defaultTargetUrl,
-    );
+  const demo = input.defaultTargetUrl;
+  const lastUrl = (await jira?.getProperty<StoredRun[]>(issue.key, LAST_RUN_PROPERTY))?.find((r) => r.verdict !== "need_input")?.url;
+  // No address anywhere: ask. Following someone's steps on the demo store would only mislead them.
+  const targetUrl = input.urlOverride
+    ? withScheme(input.urlOverride)
+    : pickTargetUrl(targetTexts(issue, instruction, lastUrl), input.allowedHosts, jira ? undefined : demo);
   if (!targetUrl || !urlAllowed(targetUrl, input.allowedHosts))
     return {
       kind: "need_url",
       issueKey: issue.key,
-      question: `Which URL should I test ${issue.key} on? Reply with the link (for example a preview or staging URL).`,
+      question: input.urlOverride
+        ? `Playback cannot open ${input.urlOverride}. It needs a public web address, like https://staging.example.com.`
+        : `Which URL should I test ${issue.key} on? Add the link to the description or a comment (for example a preview or staging URL).`,
     };
   const brief: Brief = {
     mode: input.modeOverride ?? chooseMode(issue, instruction),
@@ -292,8 +313,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
     `${brief.mode === "reproduce" ? "Reproducing" : "Verifying"} ${issue.key} on ${new URL(targetUrl).host}…`,
   );
   // First run on an empty ticket: show the loop on the demo store's own sample bug, and say so.
-  const demo = input.defaultTargetUrl;
-  const sample = !!demo && !!input.urlOverride && sameApp(targetUrl, demo) && !new TicketReader(brief).flows.length;
+  const sample = !!demo && (!!input.urlOverride || targetUrl === lastUrl) && sameApp(targetUrl, demo) && !new TicketReader(brief).flows.length;
   if (sample) {
     brief.mode = "reproduce";
     brief.description = SAMPLE_BUG;
@@ -461,10 +481,9 @@ export async function runJob(input: JobInput): Promise<JobResult> {
     const previous =
       (await jira.getProperty<StoredRun[]>(issue.key, LAST_RUN_PROPERTY)) ?? [];
     // Issue properties are capped at 32 KB, so keep the last few runs and trim the tests.
-    const runs = [stored, ...previous]
-      .slice(0, 5)
-      .map((r, i) => (i === 0 ? r : { ...r, test: "" }));
-    await jira.setProperty(issue.key, LAST_RUN_PROPERTY, runs).catch(() => {});
+    await jira
+      .setProperty(issue.key, LAST_RUN_PROPERTY, fitProperty([stored, ...previous].slice(0, 5)))
+      .catch((e: Error) => input.onStatus?.(`The result is in the comment, but could not be kept in the panel: ${e.message}`));
     // Small indexed property so JQL can find every work item Playback has a replayable run for.
     await jira
       .setProperty(issue.key, INDEX_PROPERTY, {

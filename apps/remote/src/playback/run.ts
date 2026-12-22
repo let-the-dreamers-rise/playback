@@ -62,6 +62,21 @@ export function describeAction(a: Action): string {
   }
 }
 
+// People paste "shop.example.com" as often as a full address.
+export function withScheme(url: string): string {
+  const u = url.trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(u) && !/^[^/]+\.[^/]+:\d/.test(u) ? u : `https://${u}`;
+}
+
+// Say it plainly when a page is not there, instead of blaming the fix for it.
+export async function assertReachable(url: string): Promise<void> {
+  const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+  void res?.body?.cancel().catch(() => undefined);
+  if (!res) throw new Error(`${url} did not answer. Check the address and that the build is up.`);
+  if (res.status === 404 || res.status === 410 || res.status >= 500)
+    throw new Error(`${url} answered with error ${res.status}. Check the address and that the build is up.`);
+}
+
 // Only http(s) pages on hosts the team allowed. This keeps a Jira user from aiming the
 // browser at internal addresses.
 export function urlAllowed(url: string, allowedHosts: string[]): boolean {
@@ -170,7 +185,10 @@ export async function runPlayback(opts: {
     }
   } catch (e) {
     verdict = "need_input";
-    summary = `Playback could not finish: ${(e as Error).message.split("\n")[0]}`;
+    const why = (e as Error).message.split("\n")[0] ?? "";
+    summary = /net::|page\.goto/.test(why)
+      ? `Playback could not open ${brief.targetUrl}. The address did not answer.`
+      : `Playback could not finish: ${why}`;
     question = question ?? "Is the app URL reachable from the internet?";
   }
   const run = await session.close(`${brief.key}: ${brief.summary}`);

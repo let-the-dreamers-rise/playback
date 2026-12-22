@@ -16,7 +16,7 @@ import {
   replayOne,
 } from "./replay.js";
 import { replayItemsFrom } from "./release.js";
-import { describeAction } from "./run.js";
+import { assertReachable, describeAction } from "./run.js";
 
 export const VERIFY_PROPERTY = "playback-verify";
 
@@ -132,6 +132,7 @@ export async function verifyFix(opts: {
       `${opts.issueKey} has no reproduced Playback run to verify against. Run Playback on it first.`,
     );
 
+  await assertReachable(opts.previewUrl);
   const outDir = mkdtempSync(
     join(tmpdir(), `playback-verify-${opts.issueKey}-`),
   );
