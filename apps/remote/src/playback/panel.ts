@@ -158,13 +158,13 @@ export function createPanelRouter(opts: {
 
   router.post("/actions/run", (req, res) => {
     const creds = credsOf(req);
-    if (!creds) return res.status(401).send("Missing user context.");
+    if (!creds) return res.status(401).json("Missing user context.");
     const body = (req.body ?? {}) as ActionBody;
     const r = start(creds, { ...body, issueKey: issueFrom(body) }, true);
-    if (r.error) return res.status(200).send(r.error);
+    if (r.error) return res.status(200).json(r.error);
     return res
       .status(200)
-      .send(
+      .json(
         r.alreadyRunning
           ? "Playback is already running on this work item. The result will appear as a comment and in the Playback panel."
           : "Playback started. It usually takes under a minute. The verdict, recording and test will appear as a comment on the work item and in its Playback panel.",
@@ -173,7 +173,7 @@ export function createPanelRouter(opts: {
 
   router.post("/actions/release-check", (req, res) => {
     const creds = credsOf(req);
-    if (!creds) return res.status(401).send("Missing user context.");
+    if (!creds) return res.status(401).json("Missing user context.");
     const body = (req.body ?? {}) as ActionBody & {
       releaseUrl?: string | undefined;
     };
@@ -182,20 +182,20 @@ export function createPanelRouter(opts: {
     if (!releaseKey || !body.releaseUrl)
       return res
         .status(200)
-        .send(
+        .json(
           "I need the release work item and the URL of the release to test.",
         );
     if (!urlAllowed(body.releaseUrl, opts.allowedHosts))
       return res
         .status(200)
-        .send("That URL is outside the hosts Playback may open.");
+        .json("That URL is outside the hosts Playback may open.");
     const releaseUrl = body.releaseUrl;
     void withBrowserSlot(() => runReleaseCheck({ creds, releaseKey, releaseUrl }))
       .then((r) => (r.results.length ? undefined : tell(creds, releaseKey, r.summary)))
       .catch((e: Error) => tell(creds, releaseKey, `the release check could not run. ${e.message.split("\n")[0]}`));
     return res
       .status(200)
-      .send(
+      .json(
         `Release check started on ${releaseKey}. Playback is replaying every recorded bug; the reel and scorecard will appear on the work item.`,
       );
   });
@@ -235,10 +235,10 @@ export function createPanelRouter(opts: {
 
   router.post("/actions/verify-fix", (req, res) => {
     const creds = credsOf(req);
-    if (!creds) return res.status(401).send("Missing user context.");
+    if (!creds) return res.status(401).json("Missing user context.");
     return res
       .status(200)
-      .send(
+      .json(
         startVerify(
           creds,
           (req.body ?? {}) as ActionBody & { previewUrl?: string | undefined },
@@ -263,12 +263,12 @@ export function createPanelRouter(opts: {
 
   router.post("/actions/test", async (req, res) => {
     const creds = credsOf(req);
-    if (!creds) return res.status(401).send("Missing user context.");
+    if (!creds) return res.status(401).json("Missing user context.");
     const key = issueFrom((req.body ?? {}) as ActionBody);
     if (!key)
       return res
         .status(200)
-        .send("Which work item? Give me its key, like SHOP-12.");
+        .json("Which work item? Give me its key, like SHOP-12.");
     const latest = (
       (await new JiraClient(creds).getProperty<StoredRun[]>(
         key,
@@ -278,7 +278,7 @@ export function createPanelRouter(opts: {
     if (!latest)
       return res
         .status(200)
-        .send(`Playback has no test for ${key} yet. Run Playback on it first.`);
+        .json(`Playback has no test for ${key} yet. Run Playback on it first.`);
     return res.status(200).json({
       file: `e2e/playback/${key.toLowerCase()}.spec.ts`,
       verdict: latest.verdict,
@@ -292,33 +292,20 @@ export function createPanelRouter(opts: {
 
   router.post("/actions/results", async (req, res) => {
     const creds = credsOf(req);
-    if (!creds) return res.status(401).send("Missing user context.");
+    if (!creds) return res.status(401).json("Missing user context.");
     const key = issueFrom((req.body ?? {}) as ActionBody);
     if (!key)
       return res
         .status(200)
-        .send("Which work item? Give me its key, like SHOP-12.");
-    const history =
-      (await new JiraClient(creds).getProperty<StoredRun[]>(
-        key,
-        LAST_RUN_PROPERTY,
-      )) ?? [];
+        .json("Which work item? Give me its key, like SHOP-12.");
+    const jira = new JiraClient(creds);
+    const [history, verify] = await Promise.all([
+      jira.getProperty<StoredRun[]>(key, LAST_RUN_PROPERTY).then((h) => h ?? []),
+      jira.getProperty<VerifyRecord>(key, VERIFY_PROPERTY).catch(() => undefined),
+    ]);
     if (!history.length)
-      return res.status(200).send(`Playback has not run on ${key} yet.`);
-    return res
-      .status(200)
-      .json(
-        history.map((r) => ({
-          at: r.at,
-          mode: r.mode,
-          verdict: r.verdict,
-          summary: r.summary,
-          question: r.question,
-          url: r.url,
-          seconds: r.seconds,
-          steps: r.steps,
-        })),
-      );
+      return res.status(200).json(`Playback has not run on ${key} yet.`);
+    return res.status(200).json(resultsForRovo(key, history, verify ?? undefined));
   });
 
   router.get("/runs/:id", (req, res) => {
@@ -385,6 +372,50 @@ export type OverviewRow = {
   at: string;
   verify?: VerifyRecord | undefined;
 };
+
+// What the Rovo agent reads back: each run with its culprit commit and the line to look at, plus
+// the latest fix check, so questions like "which commit broke X?" are answered from the data.
+export function resultsForRovo(
+  issueKey: string,
+  history: StoredRun[],
+  verify?: VerifyRecord | undefined,
+) {
+  const culpritOf = (r: StoredRun) =>
+    r.bisect
+      ? {
+          commit: r.bisect.sha.slice(0, 7),
+          message: r.bisect.message.split("\n")[0],
+          author: r.bisect.author,
+          pr: r.bisect.pr ? `PR #${r.bisect.pr.id} ${r.bisect.pr.title}` : undefined,
+          prUrl: r.bisect.pr?.url,
+          lookHere: (r.bisect.suspects ?? []).map((s) => `${s.file}:${s.line}  ${s.code.trim()}`),
+        }
+      : undefined;
+  const latestCulprit = history.map(culpritOf).find(Boolean);
+  return {
+    issueKey,
+    culprit: latestCulprit ?? null,
+    lastFixCheck: verify
+      ? {
+          at: verify.at,
+          previewUrl: verify.previewUrl,
+          verdict: verify.verdict,
+          broughtBack: verify.regressions,
+        }
+      : null,
+    runs: history.map((r) => ({
+      at: r.at,
+      mode: r.mode,
+      verdict: r.verdict,
+      summary: r.summary,
+      question: r.question,
+      url: r.url,
+      seconds: r.seconds,
+      steps: r.steps,
+      culprit: culpritOf(r) ?? null,
+    })),
+  };
+}
 
 export function projectOverview(issues: { key: string; summary: string; properties: Record<string, unknown> }[]) {
   const rows: OverviewRow[] = [];

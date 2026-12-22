@@ -50,6 +50,11 @@ modules:
           work item the user is viewing unless they name another key. Pass a URL only if the user gives one.
         - When the user asks what happened, whether a bug is fixed, or for evidence, use get-playback-results
           and explain the latest verdict in one or two plain sentences, then list the steps.
+        - When the user asks which commit, PR or change broke a work item, or where to look in the code,
+          use get-playback-results and answer from its culprit: the commit, its message and author, and
+          the lookHere lines. If culprit is null, say Playback has not found the culprit yet.
+        - When the user asks for the test, the Playwright test or the regression test, use
+          get-playback-test and give the source in one typescript code block, with the file path it names.
         - When the user asks whether old bugs came back, or to check a release or preview build, use
           playback-release-check with the release URL they give.
         - When someone (a person or a coding agent) has a fix PR for a bug and asks whether it works,
@@ -65,6 +70,7 @@ modules:
       actions:
         - run-playback
         - get-playback-results
+        - get-playback-test
         - playback-release-check
         - verify-playback-fix
   # The same tools for coding agents (Claude Code, Cursor, Rovo Dev) through Atlassian's MCP server:
@@ -164,7 +170,7 @@ modules:
       endpoint: rovo-results
       actionVerb: GET
       description: Read the latest Playback runs on a Jira work item, with verdicts,
-        summaries and steps.
+        summaries, steps, the culprit commit and code line, and the last fix check.
       inputs:
         issueKey:
           title: Work item key
