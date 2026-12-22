@@ -475,6 +475,10 @@ export function createA2aServer({
   app.get("/", (_request, response) => {
     response.sendFile(join(appsDir, "site", "index.html"));
   });
+  for (const page of ["privacy", "support"])
+    app.get(`/${page}`, (_request, response) => {
+      response.sendFile(join(appsDir, "site", `${page}.html`));
+    });
   // Simulated OAuth provider (consent page and token endpoint). Public: the
   // user's browser calls it, not Jira, so it sits outside the FIT-protected path.
   app.use("/oauth", oauth.router);

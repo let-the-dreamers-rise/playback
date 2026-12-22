@@ -1,6 +1,6 @@
 # Security policy
 
-Thanks for helping keep Atlassian's open source projects and the people who use them safe.
+Thanks for helping keep Playback and the people who use it safe.
 
 ## Reporting a vulnerability
 
@@ -41,7 +41,7 @@ or availability of this project or its users. We welcome reports on the followin
 
 ### Out-of-Scope
 
-In line with Atlassian security requirements, the following types of findings are out of scope for this repository:
+The following types of findings are out of scope for this repository:
 
 - Reports of vulnerable sub-dependencies without demonstrating how the vulnerability can be triggered through this specific
   repository.

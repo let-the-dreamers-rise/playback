@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import test, { type TestContext } from "node:test";
@@ -2354,6 +2355,7 @@ test("fake OAuth rejects a reused or unknown authorization code", async (t) => {
 });
 
 test("panel paths without the /panel prefix are served behind the FIT check", async (t: TestContext) => {
+  process.env.PLAYBACK_APPS_DIR ??= join(process.cwd(), "..");
   const { baseUrl } = await createFixture(t);
   for (const path of ["/history/HP-1", "/runs", "/verify", "/project/HP"]) {
     const method = path === "/runs" || path === "/verify" ? "POST" : "GET";
@@ -2362,4 +2364,10 @@ test("panel paths without the /panel prefix are served behind the FIT check", as
   }
   const unknown = await fetch(`${baseUrl}/nope`);
   assert.equal(unknown.status, 404);
+  // The two pages the install screen links to are public.
+  for (const page of ["privacy", "support"]) {
+    const response = await fetch(`${baseUrl}/${page}`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), new RegExp(`<h1>${page}</h1>`, "i"));
+  }
 });

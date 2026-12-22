@@ -141,6 +141,13 @@ Playback acts as the user who asked (Forge user token), opens only allowed hosts
 network and metadata addresses, never stores page content beyond the evidence it attaches, and uses no
 Forge LLM calls.
 
-Built on Atlassian Labs' [explore-forge-remote-agent](https://github.com/atlassian-labs/explore-forge-remote-agent)
-reference implementation (Apache-2.0); its original README is in
-[docs/REFERENCE-IMPLEMENTATION.md](docs/REFERENCE-IMPLEMENTATION.md).
+## Built on
+
+Playback is an independent project, not an Atlassian product. It starts from open source code, used under its licence:
+
+- Atlassian Labs' [explore-forge-remote-agent](https://github.com/atlassian-labs/explore-forge-remote-agent)
+  (Apache-2.0): the A2A connector skeleton and the sample scenarios. Its original README is in
+  [docs/REFERENCE-IMPLEMENTATION.md](docs/REFERENCE-IMPLEMENTATION.md) and its copyright notice stays in [LICENSE](LICENSE).
+- The [`@forge-ahead/remote`](https://github.com/ibuchanan/forge-ahead-remote),
+  [`errors`](https://github.com/ibuchanan/forge-ahead-errors) and
+  [`logging`](https://github.com/ibuchanan/forge-ahead-logging) packages: Forge Remote token checks, errors and logs.

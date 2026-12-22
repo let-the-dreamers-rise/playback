@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy | Playback</title>
+<meta name="description" content="What Playback for Jira reads, where results go and what it keeps.">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@600&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0b0d;color:#f3efe6;font:18px/1.6 "Satoshi",ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main,header,footer{width:min(760px,calc(100% - 48px));margin:0 auto}
+header{padding:28px 0}
+a{color:#ff8f5c;text-underline-offset:3px}
+a:focus-visible{outline:2px solid #ff6b2c;outline-offset:4px;border-radius:4px}
+.logo{display:inline-flex;align-items:center;gap:10px;color:#f3efe6;text-decoration:none;font:600 20px "Clash Grotesk",ui-sans-serif,system-ui,sans-serif}
+h1,h2{font-family:"Clash Grotesk",ui-sans-serif,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05}
+h1{font-size:clamp(44px,8vw,72px);margin:48px 0 20px}
+h2{font-size:27px;margin:44px 0 12px}
+p,li{color:#d5d1c8}
+p+p{margin-top:12px}
+ul{padding-left:22px}
+li+li{margin-top:8px}
+footer{border-top:1px solid #23262d;margin-top:64px;padding:24px 0 48px;display:flex;gap:24px;font-size:16px}
+</style>
+</head>
+<body>
+<header><a class="logo" href="/"><svg viewBox="0 0 32 32" fill="none" width="26" height="26" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#ff6b2c"/><path d="M12 9.5v13l10.5-6.5L12 9.5Z" fill="#140700"/></svg>Playback</a></header>
+<main>
+<h1>Privacy</h1>
+<p>Playback is a Jira app that replays bugs in a browser. This page says what it reads, where the results go, and what it keeps. Last updated December 22, 2026.</p>
+<h2>What it reads</h2>
+<ul>
+<li>The Jira work item you run it on: its text, fields, recent comments with their authors’ names, and linked pages’ titles and addresses.</li>
+<li>Playback’s own past results in the same project, to replay earlier bugs.</li>
+<li>The web page you ask it to test.</li>
+<li>The account ID and access token that Jira sends with a request, so that Playback acts with the permissions of the person who asked.</li>
+</ul>
+<h2>Where results go</h2>
+<p>Results are saved in your own Jira site: comments, attachments (videos, screenshots) and a property on the work item. Your Jira permissions and Atlassian’s policies apply to them. You can delete the comments and attachments in Jira.</p>
+<h2>What Playback’s server keeps</h2>
+<ul>
+<li>It has no database and does not build user profiles.</li>
+<li>While a run is going, the work item, the recording and the request details are held in the server’s memory and temporary files. They are gone when the server stops, which happens after about ten quiet minutes.</li>
+<li>Technical logs record requests that failed or were cut off, and the progress of agent runs: the address path (which can include a work item key), request IDs, the status, the time taken and any error.</li>
+</ul>
+<h2>Who else handles data</h2>
+<p>The server runs on <a href="https://modal.com">Modal</a>, a cloud hosting company. Data is not sold or used for advertising, and Playback’s server does not send it to an AI model. If you use Playback through Rovo or a coding agent, that service handles your chat under its own terms.</p>
+<h2>Good to know</h2>
+<p>A recording shows whatever is on the page you test. Use a test or preview site without real customer data.</p>
+<h2>Questions, or removing the app</h2>
+<p>Uninstalling Playback in Jira ends its access. For a question or a request about your data, see <a href="/support">Support</a>.</p>
+</main>
+<footer><a href="/">Home</a><a href="/privacy">Privacy</a><a href="/support">Support</a></footer>
+</body>
+</html>
